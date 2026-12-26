@@ -49,6 +49,7 @@ pub mod aot;
 mod choices;
 mod convention;
 mod damage;
+mod divisor;
 pub(crate) mod escape;
 mod inline;
 mod ir_dump;
@@ -139,6 +140,8 @@ pub const JIT_RUNTIME_IMPORTS: &[&str] = &[
     "lean_array_get_panic",
     "lean_array_set_panic",
     "lean_big_int64_to_int",
+    "lean_big_int_to_nat",
+    "lean_big_size_t_to_int",
     "lean_big_usize_to_nat",
     "lean_byte_array_push",
     "lean_copy_expand_array_nonlinear",
@@ -158,11 +161,16 @@ pub const JIT_RUNTIME_IMPORTS: &[&str] = &[
     "lean_int64_of_big_int",
     "lean_int8_of_big_int",
     "lean_int_big_add",
+    "lean_int_big_div",
+    "lean_int_big_ediv",
+    "lean_int_big_emod",
     "lean_int_big_eq",
     "lean_int_big_le",
     "lean_int_big_lt",
+    "lean_int_big_mod",
     "lean_int_big_mul",
     "lean_int_big_neg",
+    "lean_int_big_nonneg",
     "lean_int_big_sub",
     "lean_internal_panic",
     "lean_isize_of_big_int",
@@ -171,11 +179,15 @@ pub const JIT_RUNTIME_IMPORTS: &[&str] = &[
     "lean_nat_big_add",
     "lean_nat_big_div",
     "lean_nat_big_eq",
+    "lean_nat_big_land",
     "lean_nat_big_le",
+    "lean_nat_big_lor",
     "lean_nat_big_lt",
     "lean_nat_big_mod",
     "lean_nat_big_mul",
+    "lean_nat_big_shiftr",
     "lean_nat_big_sub",
+    "lean_nat_big_xor",
     "lean_nat_overflow_mul",
     "lean_obj_once_cold",
     "lean_sarray_ensure_capacity",
@@ -583,10 +595,15 @@ fn c_fn(env: &dyn JitEnv, f: &Name) -> Option<CFn> {
     env.signature(f)?.c_fn()
 }
 
+/// Whether compiled code has instructions of its own for the C function `sym`, and so never calls it (spec 015 FR117).
+pub fn has_instructions(sym: &str) -> bool {
+    CFn::of(sym).is_some_and(ops::has_machine_code)
+}
+
 /// Whether this process has the C function `sym`: `lean.h`'s inline one as compiled code writes it, or one
 /// slean's own program or a loaded library defines.
 pub fn has_c_function(sym: &str) -> bool {
-    CFn::of(sym).is_some_and(ops::has_machine_code) || !abi::lookup_native(sym).is_null()
+    has_instructions(sym) || !abi::lookup_native(sym).is_null()
 }
 
 /// The boxed version of `extern` declaration `code` (`X._boxed`, which Lean's `ExplicitBoxing`

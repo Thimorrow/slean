@@ -112,9 +112,14 @@ impl Translator<'_, '_> {
         let (a, k) = self.sum_with_literal(x)?;
         let room = self.facts.small.get(&a)?.checked_sub(k)?;
         let v = self.get(a);
-        let v = self.b.ins().iadd_imm_s(v, 2 * k as i64);
+        let v = self.sum_in_room(v, k);
         self.facts.small.insert(x, room);
         Some(v)
+    }
+
+    /// The box of `k` more than the small number `v`, which has room for it.
+    pub(super) fn sum_in_room(&mut self, v: ir::Value, k: u64) -> ir::Value {
+        self.b.ins().iadd_imm_s(v, 2 * k as i64)
     }
 
     /// The variables among `ys` that the machine code for `f ys` tests to be small numbers.
