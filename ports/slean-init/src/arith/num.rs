@@ -38,10 +38,7 @@ pub(crate) fn mod_two_pow(x: &Nat, w: &Nat) -> Nat {
     }
 }
 
-/// `Nat.testBit m n`: `1 &&& (m >>> n) != 0`.
-pub(crate) fn test_bit(m: &Nat, n: &Nat) -> bool {
-    n.to_small().is_some_and(|n| m.bit(n))
-}
+pub(crate) use slean_rt::nat::test_bit;
 
 /// The sign of `i`.
 pub(crate) fn sign(i: &Int) -> Ordering {

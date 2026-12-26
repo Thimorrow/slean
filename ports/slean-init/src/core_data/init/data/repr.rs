@@ -24,7 +24,7 @@ pub fn string_quote(s: LString) -> LString {
 /// `Nat.reprFast n`: the decimal digits of `n`.
 #[lean_obj::lean_export("Nat.reprFast")]
 pub fn nat_repr_fast(n: Nat) -> LString {
-    LString::new(&n.to_string())
+    slean_rt::nat::repr(&n).unwrap_or_else(|| LString::new(&n.to_string()))
 }
 
 /// `Nat.toSuperscriptString n`: the decimal digits of `n` as Unicode superscripts.

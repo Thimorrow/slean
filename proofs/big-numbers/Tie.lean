@@ -59,6 +59,10 @@ def right (op a b r : String) : IO Bool := do
   | "cmp" => do
     let (a, b, r) := (← limbs! a, ← limbs! b, ← nat! r)
     return order (cmpMag a b) == r && order (compare (value β a) (value β b)) == r
+  | "repr" => do
+    let n := value β (← limbs! a)
+    return BigNumbers.repr n == (if r == "" then none else some r) && (r == "" || r == toString n)
+  | "toNat?" => return ((sliceToNat? a.toSlice).map toString).getD "none" == r
   | "int add" => int (intSum β · · false) (· + ·)
   | "int sub" => int (intSum β · · true) (· - ·)
   | "int neg" => int (fun a _ => (!a.1, a.2)) (fun a _ => -a)

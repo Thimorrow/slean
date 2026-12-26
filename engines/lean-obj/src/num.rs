@@ -3,7 +3,7 @@
 //! takes its arguments borrowed and returns a new value, as Lean's do.
 
 use crate::obj::{Obj, Value, sealed};
-use slean_base::mag::{bit_length, from_decimal, to_decimal, word_from_decimal};
+use slean_base::mag::{bit_length, decimal_room, from_decimal_into, to_decimal, word_from_decimal};
 use slean_base::number::{Cut, Integer, Natural};
 use slean_rt::lean::*;
 use std::cmp::Ordering;
@@ -50,7 +50,10 @@ impl Nat {
     pub fn from_decimal(digits: &[u8]) -> Option<Nat> {
         match word_from_decimal(digits) {
             Some(n) => Some(Nat::from_u64(n)),
-            None => Some(Nat::from_limbs(&from_decimal(digits)?)),
+            None => {
+                let n = decimal_room(digits)?;
+                Some(Nat::written(n, |out| from_decimal_into(digits, out)))
+            }
         }
     }
 

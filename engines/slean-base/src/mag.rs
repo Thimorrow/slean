@@ -12,7 +12,7 @@ mod mul;
 mod ntt;
 mod pow_mod;
 
-pub use decimal::{from_decimal, to_decimal, word_from_decimal};
+pub use decimal::{decimal_room, from_decimal, from_decimal_into, to_decimal, word_from_decimal};
 pub use gcd::{gcd_mag, gcd_words};
 pub use pow_mod::pow_mod_mag;
 

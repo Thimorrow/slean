@@ -5,14 +5,18 @@
 //! `Nat` limbs. Results are Lean's for every input, small or big, and so is which result is a
 //! new object: `big_mod` of a smaller big number builds a new one, as `mpz_to_nat` does.
 
-use lean_obj::{Int, Nat, Value};
+use crate::string::slice_bytes;
+use lean_obj::{Int, LString, Nat, Value};
+use lean_types::OptionApi as _;
+use lean_types::init::data::string::defs::Slice;
 use slean_base::mag::{
     add_mag_into, and_mag_into, bit_length, cmp_mag, divrem_mag, gcd_mag, gcd_words, mul_mag_into,
-    or_mag_into, pow_mag, shl_mag_into, shl_room, shr_mag_into, sub_mag, sub_mag_into,
+    or_mag_into, pow_mag, shl_mag_into, shl_room, shr_mag_into, sub_mag, sub_mag_into, to_decimal,
     xor_mag_into,
 };
 use slean_base::number::{Integer, Natural};
 use slean_rt_core::nat::mpz_len;
+use std::borrow::Cow;
 use std::cmp::Ordering;
 
 /// The magnitude of a number: a big number's limbs, borrowed, or a boxed number's (none for 0,
@@ -436,6 +440,60 @@ pub fn size_in_bytes(a: &Nat) -> usize {
         Some(l) => l.len() * 8,
         None => 8,
     }
+}
+
+// ----- Functions that Lean defines in Lean (spec 010 FR111). Compiled code calls these in the place of Lean's own code where a number is an object, and
+// runs that code where one of them has no answer. -----
+
+/// `Nat.testBit m n` (`slean_nat_test_bit`), by the one limb that has the bit. (No number has as many bits as a number that's an object says.)
+pub fn test_bit(m: &Nat, n: &Nat) -> bool {
+    n.to_small().is_some_and(|n| m.bit(n))
+}
+
+/// `Nat.reprFast n` (`slean_nat_repr`), for an `n` that a word doesn't hold: Lean has another function for those that one does. (None for a number
+/// below zero either.)
+pub fn repr(n: &Nat) -> Option<LString> {
+    match n.limbs() {
+        Some(limbs @ [_, _, ..]) if !n.is_below_zero() => Some(LString::new(&to_decimal(limbs))),
+        _ => None,
+    }
+}
+
+/// The digits of `text`, in which a `_` stands behind digits alone and a digit at the end; none of another text.
+fn digits_of(text: &[u8]) -> Option<Cow<'_, [u8]>> {
+    let (mut last_was_digit, mut parted) = (false, false);
+    for c in text {
+        match c {
+            b'0'..=b'9' => last_was_digit = true,
+            b'_' if last_was_digit => (last_was_digit, parted) = (false, true),
+            _ => return None,
+        }
+    }
+    let digits = || match parted {
+        true => text.iter().copied().filter(|&c| c != b'_').collect(),
+        false => Cow::Borrowed(text),
+    };
+    last_was_digit.then(digits)
+}
+
+/// `String.Slice.isNat`, of the slice's bytes.
+pub fn is_nat(text: &[u8]) -> bool {
+    digits_of(text).is_some()
+}
+
+/// `String.Slice.toNat?`, of the slice's bytes.
+pub fn str_to_nat(text: &[u8]) -> Option<Nat> {
+    Nat::from_decimal(&digits_of(text)?)
+}
+
+/// `String.Slice.toNat! s` (`slean_slice_to_nat`): none where that panics.
+pub fn slice_to_nat(s: &Slice) -> Option<Nat> {
+    str_to_nat(slice_bytes(s))
+}
+
+/// `String.Slice.toNat? s` (`slean_slice_to_nat_opt`).
+pub fn slice_to_nat_opt(s: &Slice) -> lean_types::Option<Nat> {
+    lean_types::Option::from_option(slice_to_nat(s))
 }
 
 /// A `usize` too big for a boxed number (`lean_big_usize_to_nat`, `lean_big_uint64_to_nat`). Built
@@ -902,9 +960,16 @@ mod tests {
                     "bit",
                     nat(&a),
                     k.to_string(),
-                    u8::from(a.bit(k)).to_string(),
+                    u8::from(test_bit(&a, &count)).to_string(),
                 );
             }
+            let far = Nat::from_limbs(&[0, 1 << 63]);
+            tell(
+                "bit",
+                nat(&a),
+                far.to_string(),
+                u8::from(test_bit(&a, &far)).to_string(),
+            );
             let (i, j) = (
                 Int::from_parts(r.chance(1, 2), &x),
                 Int::from_parts(r.chance(1, 2), &y),
@@ -914,8 +979,45 @@ mod tests {
             tell("int neg", int(&i), int(&j), int(&int_big_neg(&i)));
             tell("int cmp", int(&i), int(&j), order(int_cmp(&i, &j)));
         }
+        let stock = |n: Option<Nat>| n.map_or("none".into(), |n| n.to_string());
+        for case in 0..400 {
+            let r = &mut Random::of_case(4, case);
+            let n = if r.chance(1, 8) {
+                30 + r.below(90)
+            } else {
+                r.below(6)
+            };
+            let a = Nat::from_limbs(&limbs(r, n));
+            let printed = repr(&a).map_or(String::new(), |s| s.as_str().to_owned());
+            tell("repr", nat(&a), String::new(), printed);
+            // a number's digits, zeros in front of them, `_` between them or where it mustn't be, and other bytes
+            let mut text: Vec<u8> = "0".repeat(r.below(3)).into_bytes();
+            text.extend(a.to_string().bytes());
+            for _ in 0..r.below(4) {
+                let at = r.below(text.len() + 1);
+                text.insert(at, *r.pick(b"___0-x /:"));
+            }
+            text.truncate(text.len() - r.below(2));
+            let text = String::from_utf8(text).expect("ASCII");
+            tell(
+                "toNat?",
+                text.clone(),
+                String::new(),
+                stock(str_to_nat(text.as_bytes())),
+            );
+        }
+        for text in [
+            "", "_", "0", "1_", "_1", "1__2", "1_2", "00", "１", "1\u{663}",
+        ] {
+            tell(
+                "toNat?",
+                text.into(),
+                String::new(),
+                stock(str_to_nat(text.as_bytes())),
+            );
+        }
         let (theorems, said) = slean_test_env::tied("big-numbers", &trace);
-        assert!(theorems.len() >= 23, "{theorems:?}");
+        assert!(theorems.len() >= 32, "{theorems:?}");
         println!("{said}");
         assert!(said.ends_with("; 0 differ\n"), "{said}");
     }

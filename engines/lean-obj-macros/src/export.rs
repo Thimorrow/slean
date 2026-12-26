@@ -271,13 +271,15 @@ enum RetKind {
     Char,
     Enum(CTy),
     Object,
+    /// `maybe T`: an object, or a null pointer for `None`, no answer: whoever called runs Lean's own code then.
+    Maybe,
     Eio(EioValue),
 }
 
 impl RetKind {
     fn cty(&self) -> CTy {
         match self {
-            RetKind::Unit | RetKind::Object | RetKind::Eio(_) => CTy::O,
+            RetKind::Unit | RetKind::Object | RetKind::Maybe | RetKind::Eio(_) => CTy::O,
             RetKind::Scalar(c) | RetKind::Enum(c) => *c,
             RetKind::Bool => CTy::U8,
             RetKind::Char => CTy::U32,
@@ -298,6 +300,9 @@ impl RetKind {
                 quote!(r as #t)
             }
             RetKind::Object => quote!(::lean_obj::ffi::into_raw(::lean_obj::states::result(r))),
+            RetKind::Maybe => quote!(r.map_or(::core::ptr::null_mut(), |r| {
+                ::lean_obj::ffi::into_raw(::lean_obj::states::result(r))
+            })),
             RetKind::Eio(v) => {
                 let map = match v {
                     EioValue::Unit => quote!(|_| ::lean_obj::Obj::boxed(0)),
@@ -320,10 +325,18 @@ impl RetKind {
 /// The result: how it is encoded (the `T` of `eio T`, a plain type, or an enumeration's
 /// representation).
 fn parse_ret(input: ParseStream) -> syn::Result<RetKind> {
-    let eio = input.peek(Ident) && input.fork().parse::<Ident>()? == "eio";
-    if eio {
-        input.parse::<Ident>()?;
+    let word = |w: &str| -> syn::Result<bool> {
+        let is = input.peek(Ident) && input.fork().parse::<Ident>()? == w;
+        if is {
+            input.parse::<Ident>()?;
+        }
+        Ok(is)
+    };
+    if word("maybe")? {
+        input.parse::<Type>()?;
+        return Ok(RetKind::Maybe);
     }
+    let eio = word("eio")?;
     let ty: Type = input.parse()?;
     let unit = matches!(&ty, Type::Tuple(t) if t.elems.is_empty());
     if eio {
@@ -1130,6 +1143,8 @@ fn slot(port: &Port) -> Option<(Tokens, Tokens)> {
             (t.clone(), quote!(r as #t))
         }
         RetKind::Object => (obj.clone(), quote!(::lean_obj::Value::into_obj(r))),
+        // (a port always has an answer)
+        RetKind::Maybe => return None,
         RetKind::Eio(v) => match v {
             EioValue::Unit => (
                 quote!(::core::result::Result<#obj, #obj>),

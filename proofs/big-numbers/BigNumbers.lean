@@ -3,6 +3,8 @@ import BigNumbers.Sums
 import BigNumbers.Shifts
 import BigNumbers.Signs
 import BigNumbers.Gcd
+import BigNumbers.Decimal
+import BigNumbers.Library
 
 /-!
 # Arithmetic on numbers of any length
@@ -17,6 +19,8 @@ functions and hold them to the code (`cargo xtask proof-check`, spec 003 FR35). 
 * `Shifts`: shifts, a single bit, `&&&`, `|||`, `^^^`, and the order.
 * `Signs`: the runtime's natural numbers and integers.
 * `Gcd`: the greatest common divisor's twos.
+* `Decimal`: printing and reading.
+* `Library`: functions that Lean defines in Lean, for which compiled code calls the runtime.
 -/
 
 #print axioms BigNumbers.addMag_right
@@ -42,3 +46,12 @@ functions and hold them to the code (`cargo xtask proof-check`, spec 003 FR35). 
 #print axioms BigNumbers.intCmp_right
 #print axioms BigNumbers.gcdMag_right
 #print axioms BigNumbers.gcd_twos
+#print axioms BigNumbers.toDecimal_right
+#print axioms BigNumbers.powers_right
+#print axioms BigNumbers.divide_right
+#print axioms BigNumbers.writePart_right
+#print axioms BigNumbers.read_right
+#print axioms BigNumbers.test_bit_right
+#print axioms BigNumbers.repr_right
+#print axioms BigNumbers.slice_to_nat_right
+#print axioms BigNumbers.slice_to_nat_opt_right

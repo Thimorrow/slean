@@ -59,6 +59,34 @@ theorem length_le {β : Nat} (hβ : 0 < β) {a b : List Nat} (ha : Held β a) (h
   have h3 : β ^ a.length ≤ β ^ (b.length - 1) := Nat.pow_le_pow_right hβ (by omega)
   omega
 
+/-- The limbs that a number's object holds. -/
+def limbsOf (β : Nat) (n : Nat) : List Nat := if _h : n = 0 ∨ β ≤ 1 then [] else n % β :: limbsOf β (n / β)
+termination_by n
+decreasing_by exact Nat.div_lt_self (by omega) (by omega)
+
+theorem limbsOf_right {β : Nat} (hβ : 1 < β) (n : Nat) : value β (limbsOf β n) = n ∧ Held β (limbsOf β n) := by
+  induction n using Nat.strongRecOn with
+  | ind n ih =>
+    rw [limbsOf]
+    split
+    · have : n = 0 := by omega
+      subst this
+      exact ⟨rfl, .nil, by simp [Normal]⟩
+    · obtain ⟨v, s, t⟩ := ih (n / β) (Nat.div_lt_self (by omega) hβ)
+      refine ⟨by rw [value, v]; exact Nat.mod_add_div n β, Limbs.cons.2 ⟨Nat.mod_lt _ (by omega), s⟩, ?_⟩
+      cases e : limbsOf β (n / β) with
+      | nil =>
+        rw [e] at v
+        simp only [value] at v
+        have : n < β := by
+          rcases Nat.lt_or_ge n β with h | h
+          · exact h
+          · have := Nat.div_pos h (by omega); omega
+        simp [Normal, Nat.mod_eq_of_lt this]; omega
+      | cons x xs =>
+        rw [e] at t
+        simpa [Normal, List.getLast?_cons_cons] using t
+
 /-- `big_sub`: 0 where the second number is the larger one. -/
 def natSub (β : Nat) (a b : List Nat) : List Nat :=
   match cmpMag a b with
