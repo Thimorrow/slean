@@ -1143,6 +1143,9 @@ fn compile_module(
                 && let Some(new) = jit.judge(&pf.now, Arc::new(d), pf.now.frame().clone())
             {
                 pf.now = new;
+                if let Some(new) = jit.answers_threaded(&pf.now) {
+                    pf.now = new;
+                }
             }
         }
     }

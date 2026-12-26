@@ -2520,6 +2520,18 @@ impl Jit {
         if new == *d.decl() {
             return None;
         }
+        self.same("counts", d, new)
+    }
+
+    /// spec 046 FR15: `d`, which has another function's loop in it now, going on straight from where the loop gives `true` or `false`
+    /// ([`crate::opt::rc_opt::thread_answers`]). `d` as it is where the comparison of the two refuses it.
+    fn answers_threaded(&self, d: &Judged) -> Option<Judged> {
+        let new = (d.frame().is_empty()).then(|| crate::opt::rc_opt::thread_answers(d.decl()))?;
+        self.same("answers", d, Arc::new(new?))
+    }
+
+    /// `new`, which the pass `pass` made of `d`, if the comparison of the two codes says that it does what `d` does (spec 048 FR8).
+    fn same(&self, pass: &str, d: &Judged, new: Arc<Decl>) -> Option<Judged> {
         let (sigs, granted) = (|f: &Name| self.called(f), |f: &Name| self.granted(f));
         if let Some(log) = slean_base::log("ir-damage") {
             let (old, env) = (d.decl(), &*self.env);
@@ -2529,7 +2541,7 @@ impl Jit {
         }
         let judged = d.same(new, &sigs, &granted);
         if let Err(why) = &judged {
-            slean_base::logln!("jit", "counts: {} refused: {why}", d.decl().name());
+            slean_base::logln!("jit", "{pass}: {} refused: {why}", d.decl().name());
         }
         judged.ok()
     }
