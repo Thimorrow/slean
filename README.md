@@ -12,6 +12,64 @@ A pure-Rust drop-in replacement for `lean`, `lake`, `leanc`, `leanchecker`, `lea
 
 Every compiler subsystem — parser, environment, elaborator, type-class search, `simp`, `grind`, `bv_decide`, LCNF/IR compiler, bytecode interpreter, Cranelift JIT/AOT, Lake, language server, REPL, and kernel — is implemented in Rust inside a single multi-call binary, built with zero stock-Lean bootstrap.
 
+## Projects people talk about
+
+We build the Lean projects that people mention online, whole, with stock Lean and with slean. **slean 1.22.0 is faster in `39` of `40` builds, in the middle `1.93×`.** All of them together take `1h 54m` with slean and `4h 09m` with stock Lean.
+
+<p align="center">
+  <img src="assets/projects.png" alt="slean 1.22.0 and Lean 4 on 40 builds of 31 projects: slean is faster in 39; all together 114 minutes with slean, 249 with Lean" width="800" />
+</p>
+
+<details>
+<summary>All 40 builds, with links</summary>
+
+slean's time first, then stock Lean's. Each project builds whole, without an error, on both sides. One run each on Linux `x86_64`, from nothing, with the dependencies ready, both sides with the same number of threads on the same kind of machine; the Lean version is the one that the project asks for, or the nearest that slean has.
+
+- [`cajal-technologies/talos`](https://github.com/cajal-technologies/talos) `verifier` (`v4.36.0`, `25` modules): `41s` vs `7m 58s`, `11.53×`
+- [`Enrique-ZA/pure-integer-neural-networks`](https://github.com/Enrique-ZA/pure-integer-neural-networks) `LeanQLAT` (`v4.36.0`, `11` modules): `3.3s` vs `12s`, `3.61×`
+- [`RBarish-UTokyo/Durer-Counterexample-Lean4`](https://github.com/RBarish-UTokyo/Durer-Counterexample-Lean4) (`v4.35.0`, asks for `v4.35.0-rc2`, `175` modules): `2m 09s` vs `7m 23s`, `3.43×`
+- [`teng10/lean-haar`](https://github.com/teng10/lean-haar) (`v4.35.0`, `85` modules): `1m 31s` vs `4m 28s`, `2.95×`
+- [`adbrw/HS_proof`](https://github.com/adbrw/HS_proof) (`v4.35.0`, asks for `v4.35.0-rc3`, `379` modules): `1m 02s` vs `2m 57s`, `2.87×`
+- [`airoman/riemann-dipolar-geometry`](https://github.com/airoman/riemann-dipolar-geometry) `lean_mathlib4_project` (`v4.36.0`, `44` modules): `2m 00s` vs `5m 44s`, `2.86×`
+- [`teng10/brickwork2design`](https://github.com/teng10/brickwork2design) (`v4.35.0`, `92` modules): `1m 14s` vs `3m 17s`, `2.66×`
+- [`openai/math`](https://github.com/openai/math) `lean` (`v4.34.1`, `2,943` modules): `15m 09s` vs `39m 57s`, `2.64×`
+- [`calr3/ternary-goldbach`](https://github.com/calr3/ternary-goldbach) (`v4.35.0`, `4,405` modules): `30m 21s` vs `79m 20s`, `2.61×`
+- [`eloquentsh/provenstream`](https://github.com/eloquentsh/provenstream) `examples/email-triage-and-reply` (`v4.35.0`, `23` modules): `12s` vs `31s`, `2.48×`
+- [`anthropics/rattle`](https://github.com/anthropics/rattle) `x86-model` (`v4.33.1`, `591` modules): `38s` vs `1m 32s`, `2.45×`
+- [`benedict-armstrong/qedmarket-subproblems`](https://github.com/benedict-armstrong/qedmarket-subproblems) (`v4.34.1`, asks for `v4.34.0-rc2`, `4` modules): `9.7s` vs `22s`, `2.22×`
+- [`openai/NavierStokesAndEuler`](https://github.com/openai/NavierStokesAndEuler) (`v4.34.1`, asks for `v4.34.0-rc2`, `2,659` modules): `4m 53s` vs `10m 49s`, `2.22×`
+- [`ImperialCollegeLondon/FLT`](https://github.com/ImperialCollegeLondon/FLT) (`v4.36.0`, `261` modules, at `c507a322`): `1m 04s` vs `2m 18s`, `2.16×`
+- [`digama0/lean4lean`](https://github.com/digama0/lean4lean) (`v4.36.0`, `126` modules): `53s` vs `1m 53s`, `2.15×`
+- [`ityonemo/grh-lean`](https://github.com/ityonemo/grh-lean) `grh-compact` (`v4.35.0`, `799` modules): `7m 14s` vs `15m 20s`, `2.12×`
+- [`lifthrasiir/mathri`](https://github.com/lifthrasiir/mathri) (`v4.36.0`, `5,650` modules): `7m 01s` vs `14m 32s`, `2.07×`
+- [`ityonemo/grh-lean`](https://github.com/ityonemo/grh-lean) `grh` (`v4.35.0`, `803` modules): `5m 51s` vs `11m 57s`, `2.04×`
+- [`tamnd/math3-lean`](https://github.com/tamnd/math3-lean) (`v4.36.0`, `747` modules): `1m 24s` vs `2m 47s`, `1.98×`
+- [`eloquentsh/provenstream`](https://github.com/eloquentsh/provenstream) `examples/action` (`v4.35.0`, `23` modules): `6.8s` vs `13s`, `1.95×`
+- [`Verilean/sparkle`](https://github.com/Verilean/sparkle) (`v4.36.0`, `55` modules): `34s` vs `1m 04s`, `1.91×`
+- [`cleverlang/cleverlang`](https://github.com/cleverlang/cleverlang) (`v4.34.1`, asks for `v4.34.0`, `276` modules): `1m 37s` vs `3m 04s`, `1.89×`
+- [`Corvidae-Coding-Projects/leanpds`](https://github.com/Corvidae-Coding-Projects/leanpds) (`v4.37.1`, `34` modules): `17s` vs `32s`, `1.87×`
+- [`eloquentsh/provenstream`](https://github.com/eloquentsh/provenstream) `examples/email` (`v4.35.0`, `23` modules): `7.0s` vs `13s`, `1.81×`
+- [`heartpunk/formalized-papers`](https://github.com/heartpunk/formalized-papers) (`v4.36.0`, `314` modules): `6.1s` vs `11s`, `1.78×`
+- [`keithadler/lean-dbspmini`](https://github.com/keithadler/lean-dbspmini) (`v4.37.1`, `22` modules): `4.7s` vs `8.3s`, `1.77×`
+- [`Enrique-ZA/pure-integer-neural-networks`](https://github.com/Enrique-ZA/pure-integer-neural-networks) `LeanFiber` (`v4.36.0`, `14` modules): `3.6s` vs `6.1s`, `1.73×`
+- [`leanprover/comparator`](https://github.com/leanprover/comparator) (`v4.35.0`, `6` modules): `2.8s` vs `4.8s`, `1.72×`
+- [`sauceeeeage/linearTransformer_turingCompleteness`](https://github.com/sauceeeeage/linearTransformer_turingCompleteness) (`v4.33.1`, asks for `v4.33.0`, `26` modules): `50s` vs `1m 24s`, `1.69×`
+- [`eloquentsh/provenstream`](https://github.com/eloquentsh/provenstream) (`v4.35.0`, `22` modules): `5.5s` vs `9.1s`, `1.66×`
+- [`cajal-technologies/talos`](https://github.com/cajal-technologies/talos) `interpreter` (`v4.36.0`, `82` modules): `5m 03s` vs `8m 21s`, `1.65×`
+- [`cajal-technologies/talos`](https://github.com/cajal-technologies/talos) `codelib` (`v4.36.0`, `394` modules): `5m 18s` vs `8m 17s`, `1.56×`
+- [`Enrique-ZA/pure-integer-neural-networks`](https://github.com/Enrique-ZA/pure-integer-neural-networks) `LeanQCA` (`v4.36.0`, `12` modules): `3.6s` vs `5.5s`, `1.55×`
+- [`brettkoonce/lean4-mlir`](https://github.com/brettkoonce/lean4-mlir) (`v4.37.1`, `56` modules): `1m 11s` vs `1m 46s`, `1.49×`
+- [`AItoBit/physics-degree-in-lean4`](https://github.com/AItoBit/physics-degree-in-lean4) (`v4.37.1`, `248` modules): `1.7s` vs `2.5s`, `1.49×`
+- [`Enrique-ZA/pure-integer-neural-networks`](https://github.com/Enrique-ZA/pure-integer-neural-networks) `Lean` (`v4.36.0`, `8` modules): `3.4s` vs `4.8s`, `1.44×`
+- [`jaalonso/Calculemus2`](https://github.com/jaalonso/Calculemus2) (`v4.35.0`, `329` modules): `13s` vs `18s`, `1.44×`
+- [`leanprover/con-leche`](https://github.com/leanprover/con-leche) (`v4.37.0`, `611` modules): `1m 08s` vs `1m 38s`, `1.43×`
+- [`msakai/topology-via-logic-lean`](https://github.com/msakai/topology-via-logic-lean) (`v4.37.1`, `62` modules): `27s` vs `32s`, `1.20×`
+- [`pyca/verified-garbage`](https://github.com/pyca/verified-garbage) `lean` (`v4.37.0`, `18,318` modules): `13m 31s` vs `7m 59s`, `0.59×`
+
+`openai/math` is the part `OAI.NumberTheory.DirichletL.Nonvanishing` with all that it needs. Most of `talos`' `verifier` is one file, `Verifier.Emit`: stock Lean makes its object file in `461s`, slean in `30s`. `pyca/verified-garbage` is the slower one: its files load a plugin, so each has a process of its own.
+
+</details>
+
 ## Install
 
 Pre-built toolchains for Linux (`x86_64`, `aarch64`), macOS (`darwin_aarch64`, `darwin`), and Windows (`x86_64`) are published on [GitHub Releases](https://github.com/vjeux/slean/releases). Every release tag names its exact Lean version (`v<lean>-slean.<major>.<minor>.<patch>`).
