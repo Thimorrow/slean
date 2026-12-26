@@ -815,12 +815,9 @@ fn a_limit_apart(reference: &Ran, slean: &Ran) -> bool {
             .find(|(_, m)| is_a_limit(m))
             .map(|(n, _)| n)
     };
-    // Whether the other side comes to a limit at that place, too, if it's further down (of the same version, where a server says it).
+    // Whether the other side comes to a limit at that place, too, if it's further down.
     let as_well = |all: &[Vec<&str>], other: &[Vec<&str>]| {
-        let mut below = other
-            .iter()
-            .skip(first)
-            .take_while(|m| !begins_a_version(m[0]));
+        let mut below = other.iter().skip(first);
         below.any(|m| is_a_limit(m) && place(m) == place(&all[first]))
     };
     match (above(&a), above(&b)) {
@@ -869,6 +866,24 @@ fn counted_up_to_a_limit(reference: &Ran, slean: &Ran) -> bool {
                 && limit(&b, i)
     };
     a.len() == b.len() && a.iter().zip(&b).enumerate().all(same)
+}
+
+/// Whether `reference` and `slean` say the same, but for limits of heartbeats, in the file's one version or in each that a server was given: what
+/// comes behind a limit doesn't count in that version, but in the next it does.
+fn limits_apart(reference: &Ran, slean: &Ran) -> bool {
+    let versions = |(end, said): &Ran| {
+        let mut all: Vec<Ran> = vec![(*end, String::new())];
+        for line in said.split_inclusive('\n') {
+            if begins_a_version(line.trim_end()) && !all[all.len() - 1].1.is_empty() {
+                all.push((*end, String::new()));
+            }
+            all.last_mut().unwrap().1 += line;
+        }
+        all
+    };
+    let (a, b) = (versions(reference), versions(slean));
+    let apart = |(a, b): (&Ran, &Ran)| a == b || a_limit_apart(a, b) || counted_up_to_a_limit(a, b);
+    a.len() == b.len() && a.iter().zip(&b).all(apart)
 }
 
 /// The last line of what a run says that isn't empty.
@@ -949,9 +964,7 @@ fn compare(
         _ => match again(timeout, &reference)? {
             // (What it said the first time is its answer: it was only slower now.)
             Some(other) if other != a => Some(Verdict::Varies),
-            _ if matches!(b.0, End::Code(_))
-                && (a_limit_apart(&a, &b) || counted_up_to_a_limit(&a, &b)) =>
-            {
+            _ if matches!(b.0, End::Code(_)) && limits_apart(&a, &b) => {
                 let limit =
                     |said: &str| said.lines().any(slean_oracle::deferred::is_a_limit_reached);
                 let only_slean = limit(&b.1) && !limit(&a.1);
@@ -1380,17 +1393,25 @@ mod tests {
         assert_eq!(told(&[nested, limit], &[another, "x"]), apart(false));
         assert!(differs(told(&[nested, "no", &one], &[another, "x"])));
         // The last message of a version that was typed, behind one that both sides have; the next version comes to that limit on both.
-        let versions = |second: &[&str]| {
-            let all = [&["version 2:", above][..], second, &["version 3:", &one]].concat();
-            all.join("\n")
+        let versions = |second: &[&str], third: &[&str]| {
+            let all = [&["version 2:", above][..], second, &["version 3:"], third].concat();
+            all.join("\n") + "\n"
         };
-        let typed = |a: &[&str], b: &[&str]| {
-            super::tests::told(says(0, &versions(a)), says(0, &versions(b)))
+        let typed = |a: &[&str], b: &[&str], third: [&[&str]; 2]| {
+            let (a, b) = (versions(a, third[0]), versions(b, third[1]));
+            super::tests::told(says(0, &a), says(0, &b))
         };
-        assert_eq!(typed(&[&one], &[]), apart(false));
-        assert_eq!(typed(&[], &[&one]), apart(false));
-        assert!(differs(typed(&[further], &[])));
-        assert!(differs(typed(&[further, &one], &[&one])));
+        let limit = [one.as_str()];
+        let both = [&limit[..]; 2];
+        assert_eq!(typed(&[&one], &[], both), apart(false));
+        assert_eq!(typed(&[], &[&one], both), apart(false));
+        assert!(differs(typed(&[further], &[], both)));
+        assert!(differs(typed(&[further, &one], &[&one], both)));
+        // What comes in the version after a limit counts: the mistake is taken back there.
+        assert!(differs(typed(&[&one], &[], [&[further], &[]])));
+        assert!(differs(typed(&[], &[&one], [&[], &[further]])));
+        assert_eq!(typed(&[&one], &[], [&[further], &[further]]), apart(false));
+        assert_eq!(typed(&[&one], &[], [&[], &[&one]]), apart(false));
     }
 
     /// spec 040 FR125: how much was unfolded before a limit of heartbeats ended both sides is no difference; anything else in what `diagnostics`
