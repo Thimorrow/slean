@@ -16,6 +16,10 @@ slean-base	natives	LIBRARIES	lock	process	what the file of each library this pro
 slean-base	observe	HOOK	once	immutable	registered once at start-up, before any session: the same whatever ran before
 slean-base	observe	ON	atomic	process	whether `lake build` records what it sees for its plan (spec 031 FR106): lake's own orchestration of its one build, outside the module sessions it runs (spec 044 DEC-8)
 slean-base	env	OF_THE_RUN	once	immutable	the function that says what a run was given for a variable (spec 007 FR12), the runtime's, set with the process's first session
+slean-base	env	LOG	static	immutable	what the process has `SLEAN_LOG` set to, read once (spec 007 FR13): a run that is given another value gets a process of its own (spec 044 FR12)
+slean-base	env	OFF	static	immutable	what the process has `SLEAN_OFF` set to, read once (spec 007 FR13): a run that is given another value gets a process of its own (spec 044 FR12)
+slean-base	env	TUNE	static	immutable	what the process has `SLEAN_TUNE` set to, read once (spec 007 FR13): a run that is given another value gets a process of its own (spec 044 FR12)
+slean-base	env	DEBUG	static	immutable	what the process has `SLEAN_DEBUG` set to, read once (spec 007 FR13): a run that is given another value gets a process of its own (spec 044 FR12)
 slean-base	env::rechecking	ON	once	immutable	slean's own debug, log or tuning switch (`SLEAN_DEBUG=recheck`): read once from the process environment
 slean-base	olean_only	O	once	immutable	a setting read once from the process environment or configuration, before any session
 slean-base	printed	NOTED	thread-local	thread	the proof-term cache keys this thread stored inside the isolated actions it is running (spec 017 FR48), each action's dropped when it ends: plain bytes, no Lean object
