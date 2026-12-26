@@ -157,6 +157,37 @@ pub(crate) const TABLE: Table = &[
         "oracle edits --strict --no-latest --slean {lean}",
         Full(Lean, 5, Cycle),
     ),
+    // A constant's types and values made when somebody reads them, as on most users' disks, and at the import, as in containers (spec 017 FR83).
+    // The other checks go by the disk that they run on, so each way is asked for here by its name, and `terms-check` asks which one slean takes
+    // by itself. (Dec 26: all checks of 1.23.0 had run in containers, until somebody looked at which way it was.)
+    (
+        "oracle slean-tests --strict --no-latest --slean {lean} --exclude .scenario --slean-env SLEAN_DEBUG=terms-late",
+        Full(Lean, 3, Cycle),
+    ),
+    (
+        "oracle lean-tests --strict --no-latest --slean {lean} --slean-env SLEAN_DEBUG=terms-late",
+        Full(Lean, 4, Cycle),
+    ),
+    (
+        "oracle soundness-corpus --filter tests/soundness/lean/ --slean-env SLEAN_DEBUG=terms-late",
+        Full(Lean, 1, Cycle),
+    ),
+    (
+        "oracle edits --strict --no-latest --slean {lean} --slean-env SLEAN_DEBUG=terms-late",
+        Full(Lean, 5, Cycle),
+    ),
+    (
+        "oracle mathlib-modules --strict --no-latest --slean {lean} --slean-env SLEAN_DEBUG=terms-late",
+        Full(Lean, 6, Release),
+    ),
+    (
+        "oracle slean-tests --strict --no-latest --slean {lean} --exclude .scenario --slean-env SLEAN_DEBUG=terms-now",
+        Full(Lean, 3, Release),
+    ),
+    (
+        "oracle soundness-corpus --filter tests/soundness/lean/ --slean-env SLEAN_DEBUG=terms-now",
+        Full(Lean, 1, Release),
+    ),
     // Lean's tests for compiled code, all of it compiled at its first run.
     (
         "oracle lean-tests --strict --no-latest --slean {lean} --filter tests/compile \
@@ -333,6 +364,7 @@ pub(crate) const TABLE: Table = &[
         "new-toolchain-check --toolchain {toolchain}",
         Full(Lake, 1, Cycle),
     ),
+    ("terms-check --toolchain {toolchain}", Full(Lake, 1, Cycle)),
     (
         "stale-native-check --toolchain {toolchain}",
         Full(Lake, 2, Cycle),
@@ -1532,7 +1564,7 @@ pub(crate) fn no_cores() {
 
 /// spec 040 FR118: what the checks hold at most, in GiB, all of a check's processes together, on 176 processors: the first line whose text
 /// is in the check's own holds for it, and a check without one holds [`LITTLE`]. Each check says at its end what it held ([`Found::gib`]).
-const HOLD: [(&str, u64); 38] = [
+const HOLD: [(&str, u64); 39] = [
     (
         "oracle slean-tests --strict --no-latest --slean {lean} --slean-env SLEAN_DEBUG=recheck",
         64,
@@ -1553,6 +1585,10 @@ const HOLD: [(&str, u64); 38] = [
     (
         "oracle lean-tests --strict --no-latest --slean {lean} --slean-env SLEAN_DEBUG=recheck",
         64,
+    ),
+    (
+        "oracle lean-tests --strict --no-latest --slean {lean} --slean-env SLEAN_DEBUG=terms-late",
+        48,
     ),
     ("oracle lean-tests --strict --costs", 48),
     ("oracle lean-tests", 8),

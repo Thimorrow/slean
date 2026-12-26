@@ -155,6 +155,7 @@ mod symbols;
 mod sync_engines;
 mod tactic_prof;
 mod tcb;
+mod terms_check;
 mod training;
 mod undone;
 mod unsafe_report;
@@ -241,6 +242,7 @@ fn usage() -> String {
         stale_code_check::USAGE,
         own_files::USAGE,
         new_toolchain::USAGE,
+        terms_check::USAGE,
         stale_native::USAGE,
         mathlib_edits::USAGE,
         lake_tests::USAGE,
@@ -520,6 +522,7 @@ fn main() {
         Some("stale-code-check") => stale_code_check::run_cmd(args),
         Some("own-files-check") => own_files::run_cmd(args),
         Some("new-toolchain-check") => new_toolchain::run_cmd(args),
+        Some("terms-check") => terms_check::run_cmd(args),
         Some("stale-native-check") => stale_native::run_cmd(args),
         Some("mathlib-edit-check") => mathlib_edits::run_cmd(args),
         Some("lake-tests-check") => lake_tests::run_cmd(args),
