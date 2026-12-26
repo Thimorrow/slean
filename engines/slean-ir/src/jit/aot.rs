@@ -141,7 +141,7 @@ impl Laid {
             let id = self.object(jit, k)?;
             self.ids.push(id);
         }
-        Ok(value.map(|v| self.ground(v)))
+        Ok(value.map(|g| self.ground(g.value)))
     }
 
     /// `v`, whose object is laid out.
@@ -292,7 +292,7 @@ impl Words {
 /// names what it takes out of a function; [`JitEnv::is_closed_term`] says whether it is one. That of a name with macro
 /// scopes, an `initialize`'s, has them after it (`initFn._closed_0._@.M.1._hygCtx._hyg.2`); that of a function made for
 /// one has them before (`each._at_.initFn._@.M.1._hygCtx._hyg.2._spec_1._closed_0`).
-pub(crate) fn named_as_closed_term(f: &Name) -> bool {
+pub fn named_as_closed_term(f: &Name) -> bool {
     use slean_base::names::Part;
     let closed = |part| matches!(part, Some(Part::Str(s)) if s.starts_with("_closed"));
     let mut before_scopes = f.parts();
@@ -1909,8 +1909,8 @@ fn init_fn(
         .m()
         .declare_function(&sym, Linkage::Export, &sig)
         .map_err(|e| format!("{sym}: {e}"))?;
-    // Imports of this phase, by their initializers' names.
-    let imports: Vec<String> = info
+    // Imports of this phase, by their initializers' names, and what the run-time one initializes beside them.
+    let mut imports: Vec<String> = info
         .imports
         .iter()
         .filter(|(_, meta, _)| phases == IrPhases::All || *meta == (phases == IrPhases::Comptime))
@@ -1925,6 +1925,10 @@ fn init_fn(
             module_init_fn_name(m, pkg.as_deref(), p)
         })
         .collect();
+    if phases == IrPhases::Runtime {
+        let beside = info.beside.iter();
+        imports.extend(beside.map(|(m, pkg)| module_init_fn_name(m, pkg.as_deref(), phases)));
+    }
     let lean_init = if phases == IrPhases::Comptime {
         None
     } else if info.uses_lean && !Name::from(name!("Lean")).is_prefix_of(&info.name) {

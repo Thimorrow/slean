@@ -690,7 +690,10 @@ fn refuse<T>(m: &mut CompilerM<'_>, why: &str) -> Res<T> {
 }
 
 /// The constants and functions that `let` values of `code` reference, in `Code.forM`'s pre-order.
-fn let_const_names(code: &lean_types::lean::compiler::lcnf::basic::Code, out: &mut Vec<Name>) {
+pub(crate) fn let_const_names(
+    code: &lean_types::lean::compiler::lcnf::basic::Code,
+    out: &mut Vec<Name>,
+) {
     use lean_types::lean::compiler::lcnf::basic::{
         CasesApi as _, CodeView, FunDeclApi as _, LetDeclApi as _, LetValueView,
     };

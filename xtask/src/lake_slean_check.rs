@@ -36,6 +36,8 @@ mod killed_build;
 #[cfg(unix)]
 mod killed_compiler;
 #[cfg(unix)]
+mod late_modules;
+#[cfg(unix)]
 mod leanc_commands;
 mod left_tasks;
 #[cfg(target_os = "linux")]
@@ -8004,6 +8006,21 @@ fn step_161(check: &Check) -> Result<(), String> {
     Ok(())
 }
 
+/// Step 162 of [`run`].
+#[cfg(unix)]
+fn step_162(check: &Check) -> Result<(), String> {
+    // 162. Constants of a module that's there by `meta import all` alone (spec 023 FR120): see [`late_modules`].
+    let dir = check.scratch.join("late-modules");
+    let wrong = late_modules::wrong(&dir, &check.lake, check.native_env()[0])?;
+    check.step(
+        162,
+        "a program has the constants of a module that it uses by `meta import all` alone, and begins no other (spec 023 FR120)",
+        wrong.is_empty(),
+        wrong.join("\n"),
+    );
+    Ok(())
+}
+
 /// Step 98 of [`run`].
 fn step_98(check: &Check) -> Result<(), String> {
     let scratch = &check.scratch;
@@ -8558,6 +8575,8 @@ const STEPS: &[Step] = &[
     (160, step_160),
     #[cfg(target_os = "linux")]
     (161, step_161),
+    #[cfg(unix)]
+    (162, step_162),
     (131, step_131),
     (139, step_139),
     (98, step_98),
