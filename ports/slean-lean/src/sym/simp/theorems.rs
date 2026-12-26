@@ -322,6 +322,7 @@ fn ensure_prop_type(m: &mut MetaM<'_>, ty: &Expr, decl_name: Option<&Name>) -> R
 }
 
 /// `mkTheoremFromDecl declName`: the rewrite theorem of the declaration.
+#[lean_obj::lean_export("Lean.Meta.Sym.Simp.mkTheoremFromDecl", lends = [0], boxed)]
 pub fn mk_theorem_from_decl(m: &mut MetaM<'_>, decl_name: &Name) -> Res<Theorem> {
     let env = m.inner().env();
     let info = match crate::meta::imports::environment_find_q(&env, decl_name) {
@@ -347,6 +348,7 @@ pub fn mk_theorem_from_decl(m: &mut MetaM<'_>, decl_name: &Name) -> Res<Theorem>
 }
 
 /// `mkTheoremFromExpr e`: the rewrite theorem of the proof `e`.
+#[lean_obj::lean_export("Lean.Meta.Sym.Simp.mkTheoremFromExpr", lends = [0], boxed)]
 pub fn mk_theorem_from_expr(m: &mut MetaM<'_>, e: &Expr) -> Res<Theorem> {
     let ty = crate::meta::imports::infer_type(m, e.clone())?;
     ensure_prop_type(m, &ty, None)?;
@@ -374,18 +376,6 @@ pub fn entry_is_perm(num_vars: Nat, lhs: &Expr, rhs: &Expr) -> bool {
         lhs,
         rhs,
     )
-}
-
-/// `mkTheoremFromDecl declName`.
-#[lean_obj::lean_export("Lean.Meta.Sym.Simp.mkTheoremFromDecl", boxed)]
-pub fn entry_mk_theorem_from_decl(m: &mut MetaM<'_>, decl_name: Name) -> Res<Theorem> {
-    mk_theorem_from_decl(m, &decl_name)
-}
-
-/// `mkTheoremFromExpr e`.
-#[lean_obj::lean_export("Lean.Meta.Sym.Simp.mkTheoremFromExpr", boxed)]
-pub fn entry_mk_theorem_from_expr(m: &mut MetaM<'_>, e: Expr) -> Res<Theorem> {
-    mk_theorem_from_expr(m, &e)
 }
 
 // ----- `instBEqTheorem`: `⟨fun thm₁ thm₂ => thm₁.expr == thm₂.expr⟩`, a closure of its exported
@@ -443,6 +433,9 @@ pub fn theorems_insert(thms: Theorems, thm: Theorem) -> Theorems {
 
 /// `isUnfoldEqn declName eqn` (private): whether the equational theorem `eqn` has the form
 /// `∀ xs, f xs = body` (`f` the constant `declName`).
+#[lean_obj::lean_export(
+    "_private.Lean.Meta.Sym.Simp.Theorems.0.Lean.Meta.Sym.Simp.isUnfoldEqn", lends = [0, 1], boxed
+)]
 fn is_unfold_eqn(m: &mut MetaM<'_>, decl_name: &Name, eqn: &Name) -> Res<bool> {
     let info = crate::core::rt::monad_env::get_const_info(m, eqn.clone())?;
     let ty = crate::data::vocab::declaration::to_constant_val(&info)
@@ -499,9 +492,9 @@ pub fn get_simp_theorem_names_parts(
         );
         return crate::meta::imports::throw_error_meta(m, msg);
     }
-    if crate::sym::alpha_share_common_safe::is_unfold_reducible_candidate(
-        m.inner().env(),
-        decl_name.clone(),
+    if crate::sym::alpha_share_common_safe::is_unfold_reducible_candidate_ref(
+        &m.inner().env(),
+        &decl_name,
     ) {
         let msg = crate::m!(
             "`",
@@ -539,6 +532,7 @@ pub fn get_simp_theorem_names_parts(
 }
 
 /// `getSimpTheoremNames declName`.
+#[lean_obj::lean_export("Lean.Meta.Sym.Simp.getSimpTheoremNames", lends = [0], boxed)]
 pub fn get_simp_theorem_names(
     m: &mut MetaM<'_>,
     decl_name: &Name,
@@ -553,6 +547,7 @@ pub fn get_simp_theorem_names(
 
 /// `mkTheoremsFromDecl declName`: the `Theorem`s of `getSimpTheoremNames declName`, the
 /// unfolding theorem a fallback.
+#[lean_obj::lean_export("Lean.Meta.Sym.Simp.mkTheoremsFromDecl", lends = [0], boxed)]
 pub fn mk_theorems_from_decl(m: &mut MetaM<'_>, decl_name: &Name) -> Res<LArray<Theorem>> {
     let (names, unfold_q) = get_simp_theorem_names_parts(m, decl_name)?;
     let mut thms = Vec::with_capacity(names.len() + 1);
@@ -624,30 +619,6 @@ pub fn get_sym_simp_extension_q(
     Ok(Some(ext))
 }
 
-/// `getSimpTheoremNames declName`.
-#[lean_obj::lean_export("Lean.Meta.Sym.Simp.getSimpTheoremNames", boxed)]
-pub fn entry_get_simp_theorem_names(
-    m: &mut MetaM<'_>,
-    decl_name: Name,
-) -> Res<lean_types::lean::meta::sym::simp::theorems::DeclTheoremNames> {
-    get_simp_theorem_names(m, &decl_name)
-}
-
-/// `isUnfoldEqn declName eqn`.
-#[lean_obj::lean_export(
-    "_private.Lean.Meta.Sym.Simp.Theorems.0.Lean.Meta.Sym.Simp.isUnfoldEqn",
-    boxed
-)]
-pub fn entry_is_unfold_eqn(m: &mut MetaM<'_>, decl_name: Name, eqn: Name) -> Res<bool> {
-    is_unfold_eqn(m, &decl_name, &eqn)
-}
-
-/// `mkTheoremsFromDecl declName`.
-#[lean_obj::lean_export("Lean.Meta.Sym.Simp.mkTheoremsFromDecl", boxed)]
-pub fn entry_mk_theorems_from_decl(m: &mut MetaM<'_>, decl_name: Name) -> Res<LArray<Theorem>> {
-    mk_theorems_from_decl(m, &decl_name)
-}
-
 /// `getSymSimpExtension? attrName`.
 #[lean_obj::lean_export("Lean.Meta.Sym.Simp.getSymSimpExtension?", boxed)]
 pub fn entry_get_sym_simp_extension_q(
@@ -700,6 +671,7 @@ pub fn entry_mk_sym_simp_ext_lam_1(s: &Obj) -> Obj {
 
 /// `mkSymSimpExt name`: the simple scoped extension of `Sym.simp` theorems named `name`
 /// (`Theorems.insert` adding, `{}` initially, private theorems exported privately).
+#[lean_obj::lean_export("Lean.Meta.Sym.Simp.mkSymSimpExt", io, boxed)]
 pub fn mk_sym_simp_ext(name: Name) -> Result<Obj, lean_types::init::system::io_error::Error> {
     // spec 036 FR4: `mkSymSimpExt` and its lambdas are held on v4.37, whose lambdas changed their C
     // signatures: Rust callers reach v4.37's compiled original.
@@ -721,10 +693,4 @@ pub fn mk_sym_simp_ext(name: Name) -> Result<Obj, lean_types::init::system::io_e
         );
         crate::env::scoped_env_extension::register_simple_scoped_env_extension(descr)
     }
-}
-
-/// `mkSymSimpExt name`.
-#[lean_obj::lean_export("Lean.Meta.Sym.Simp.mkSymSimpExt", io, boxed)]
-pub fn entry_mk_sym_simp_ext(name: Name) -> Result<Obj, lean_types::init::system::io_error::Error> {
-    mk_sym_simp_ext(name)
 }

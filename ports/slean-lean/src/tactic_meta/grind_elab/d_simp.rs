@@ -96,7 +96,7 @@ pub fn add_d_simp_args(
     let mut post = methods.post().clone();
 
     if !args.decl_names().is_empty() {
-        let decls = crate::sym::d_simp::rewrite::entry_decls_of_names(meta(t), args.decl_names())?;
+        let decls = crate::sym::d_simp::rewrite::decls_of_names(meta(t), args.decl_names())?;
         post = b::d_simproc_and_then(post, b::decls_to_d_simproc_pap(decls.into_obj()).into_obj());
     }
 

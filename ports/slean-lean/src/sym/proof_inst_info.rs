@@ -53,7 +53,7 @@ pub fn preprocess_type(
     // spec 036 FR4: v4.37's `preprocessType` (instantiateMVars first; domain `have`s kept) is held
     // there: Rust callers reach its compiled original, `num? := none`.
 
-    let ty = crate::sym::sym_m::entry_unfold_reducible(m, ty)?;
+    let ty = crate::sym::sym_m::unfold_reducible(m, ty)?;
     let ty = crate::meta::transform::exports::beta_reduce(m.inner_mut(), ty)?;
     let ty = if zeta_reduce_lhs_only {
         let outer = ty.clone();
@@ -205,6 +205,7 @@ pub fn get_proof_inst_info_of_fvar_q(
 }
 
 /// `getProofInstInfoOfExpr? e`: for a constant or a free variable; `none` otherwise.
+#[lean_obj::lean_export("Lean.Meta.Sym.getProofInstInfoOfExpr?", lends = [0], boxed)]
 pub fn get_proof_inst_info_of_expr_q(s: &mut SymM<'_>, e: &Expr) -> Res<LOption<ProofInstInfo>> {
     match e.view() {
         ExprView::Const { decl_name, .. } => get_proof_inst_info_q(s, decl_name.clone()),
@@ -223,13 +224,4 @@ pub fn entry_mk_proof_inst_arg_info_q(
 ) -> Res<LOption<ProofInstInfo>> {
     let xs: Vec<Expr> = xs.iter().cloned().collect();
     mk_proof_inst_arg_info_q(m, &xs)
-}
-
-/// `getProofInstInfoOfExpr? e`.
-#[lean_obj::lean_export("Lean.Meta.Sym.getProofInstInfoOfExpr?", boxed)]
-pub fn entry_get_proof_inst_info_of_expr_q(
-    s: &mut SymM<'_>,
-    e: Expr,
-) -> Res<LOption<ProofInstInfo>> {
-    get_proof_inst_info_of_expr_q(s, &e)
 }

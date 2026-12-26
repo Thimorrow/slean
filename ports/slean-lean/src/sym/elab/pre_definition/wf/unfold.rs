@@ -33,6 +33,9 @@ fn eq_q(e: &Expr) -> Option<(Expr, Expr, Expr)> {
 
 /// `rwFixEq mvarId`: the goal's `WellFounded.fix` (or `WellFounded.Nat.fix`) application on the
 /// left unrolled once with its `fix_eq`.
+#[lean_obj::lean_export(
+    "_private.Lean.Elab.PreDefinition.WF.Unfold.0.Lean.Elab.WF.rwFixEq", lends = [0], boxed
+)]
 pub fn rw_fix_eq(m: &mut MetaM<'_>, mvar_id: &MVarId) -> Res<MVarId> {
     ::lean_obj::retype_result(with_context(m, mvar_id, |m| {
         let target = crate::meta::tactic_util::exports::get_type_prime(m, mvar_id.clone())?;
@@ -134,6 +137,9 @@ pub fn is_forall_motive(m: &mut MetaM<'_>, matcher_app: &MatcherApp) -> Res<Opti
 
 /// `splitMatchOrCasesOn mvarId e matcherInfo`: `Split.splitMatch`, or `cases` on the major
 /// premise of a `casesOn` application.
+#[lean_obj::lean_export(
+    "_private.Lean.Elab.PreDefinition.WF.Unfold.0.Lean.Elab.WF.splitMatchOrCasesOn", lends = [0, 1], boxed
+)]
 pub fn split_match_or_cases_on(
     m: &mut MetaM<'_>,
     mvar_id: &MVarId,
@@ -190,15 +196,6 @@ pub fn split_match_or_cases_on(
 
 // ----- C entries (the compiled signatures' argument forms)
 
-/// `rwFixEq mvarId`.
-#[lean_obj::lean_export(
-    "_private.Lean.Elab.PreDefinition.WF.Unfold.0.Lean.Elab.WF.rwFixEq",
-    boxed
-)]
-pub fn entry_rw_fix_eq(m: &mut MetaM<'_>, mvar_id: MVarId) -> Res<MVarId> {
-    rw_fix_eq(m, &mvar_id)
-}
-
 /// `isForallMotive matcherApp`.
 #[lean_obj::lean_export(
     "_private.Lean.Elab.PreDefinition.WF.Unfold.0.Lean.Elab.WF.isForallMotive",
@@ -212,20 +209,6 @@ pub fn entry_is_forall_motive(
         m,
         &matcher_app,
     )?))
-}
-
-/// `splitMatchOrCasesOn mvarId e matcherInfo`.
-#[lean_obj::lean_export(
-    "_private.Lean.Elab.PreDefinition.WF.Unfold.0.Lean.Elab.WF.splitMatchOrCasesOn",
-    boxed
-)]
-pub fn entry_split_match_or_cases_on(
-    m: &mut MetaM<'_>,
-    mvar_id: MVarId,
-    e: Expr,
-    matcher_info: &MatcherInfo,
-) -> Res<lean_types::List<MVarId>> {
-    split_match_or_cases_on(m, &mvar_id, &e, matcher_info)
 }
 
 // ------------------------------------------------------------------ the unfolding theorems
@@ -457,11 +440,7 @@ pub fn mk_unfold_eq(
                             mvar_id
                         };
                         let mvar_id = rw_fix_eq(m, &mvar_id)?;
-                        crate::sym::elab::pre_definition::wf::unfold::entry_mk_unfold_proof(
-                            m,
-                            pre_def.decl_name().clone(),
-                            mvar_id,
-                        )?;
+                        mk_unfold_proof(m, &pre_def.decl_name(), &mvar_id)?;
                         add_unfold_theorem(m, &name, pre_def.level_params(), xs, ty, &main)?;
                         crate::core::rt::trace::trace(m, ELAB_DEFINITION_WF.get(), || {
                             c(
@@ -808,6 +787,9 @@ fn matcher_push_arg_name() -> Name {
 /// `mkUnfoldProof declName mvarId`: the goal simplified at transparency `all` (no `dsimp`, no eta
 /// for structures, no `let`-to-`have`, a single pass) with the `matcherPushArg` simproc, a goal
 /// left over closed by `rfl` (its failure prefixed with the theorem's name).
+#[lean_obj::lean_export(
+    "_private.Lean.Elab.PreDefinition.WF.Unfold.0.Lean.Elab.WF.mkUnfoldProof", lends = [0, 1], boxed
+)]
 pub fn mk_unfold_proof(m: &mut MetaM<'_>, decl_name: &Name, mvar_id: &MVarId) -> Res<()> {
     use crate::meta::basic::MetaOps as _;
     m.with_transparency(lean_types::init::meta_types::TransparencyMode::All, |m| {
@@ -858,15 +840,6 @@ pub fn mk_unfold_proof(m: &mut MetaM<'_>, decl_name: &Name, mvar_id: &MVarId) ->
             crate::meta::meta_tactic::refl::exports::refl(m, g, true).map(|_| ())
         })
     })
-}
-
-/// `mkUnfoldProof`, as exported.
-#[lean_obj::lean_export(
-    "_private.Lean.Elab.PreDefinition.WF.Unfold.0.Lean.Elab.WF.mkUnfoldProof",
-    boxed
-)]
-pub fn entry_mk_unfold_proof(m: &mut MetaM<'_>, decl_name: Name, mvar_id: MVarId) -> Res<()> {
-    mk_unfold_proof(m, &decl_name, &mvar_id)
 }
 
 /// `matcherPushArg` (a `builtin_simproc_decl`, which `mkUnfoldProof` adds to its

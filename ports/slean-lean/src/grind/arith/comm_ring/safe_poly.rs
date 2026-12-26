@@ -142,9 +142,9 @@ pub fn poly_spol_m(m: &mut RingM<'_>, p1: &Poly, p2: &Poly) -> Res<SPolResult> {
             Mon::unit(),
         ));
     };
-    let mm = crate::sym::arith::poly::entry_mon_lcm(m1.clone(), m2.clone());
-    let mm1 = crate::sym::arith::poly::entry_mon_div(mm.clone(), m1.clone());
-    let mm2 = crate::sym::arith::poly::entry_mon_div(mm, m2.clone());
+    let mm = crate::sym::arith::poly::mon_lcm(&m1, &m2);
+    let mm1 = crate::sym::arith::poly::mon_div(&mm, &m1);
+    let mm2 = crate::sym::arith::poly::mon_div(&mm, &m2);
     let g = gcd_nat_abs(k1, k2);
     let c1 = ediv(k2, &g);
     let c2 = ediv(&k1.neg(), &g);
@@ -246,7 +246,7 @@ fn simp_go(
     if crate::sym::arith::poly::mon_divides(m2, &m1)
         && (!check_coeff || emod(&k1p, k2p) == Int::from_i64(0))
     {
-        let mm2 = crate::sym::arith::poly::entry_mon_div(m1.clone(), m2.clone());
+        let mm2 = crate::sym::arith::poly::mon_div(&m1, &m2);
         let g = gcd_nat_abs(&k1p, k2p);
         let k1 = ediv(k2p, &g);
         let k2 = ediv(&k1p.neg(), &g);

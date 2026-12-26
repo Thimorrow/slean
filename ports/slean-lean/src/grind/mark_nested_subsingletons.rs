@@ -413,11 +413,11 @@ fn visit_binders(m: &mut MetaM<'_>, cache: &mut Cache, root: &Expr, lam: bool) -
 fn preprocess(m: &mut MetaM<'_>, cache: &mut Cache, e: Expr) -> Res<Expr> {
     let e = m.instantiate_mvars(e);
     let e = crate::meta::transform::exports::beta_reduce(m.inner_mut(), e)?;
-    let e = crate::sym::sym_m::entry_unfold_reducible(m, e)?;
+    let e = crate::sym::sym_m::unfold_reducible(m, e)?;
     let e = visit(m, cache, &e)?;
     let e = crate::grind::util::entry_erase_irrelevant_mdata(m.inner_mut(), e)?;
     let e = crate::grind::util::fold_projs(m, e)?;
-    crate::sym::util::entry_normalize_levels(m.inner_mut(), e)
+    crate::sym::util::normalize_levels(m.inner_mut(), e)
 }
 
 /// `markNestedSubsingletons e`: the nested proofs and `Decidable` instances of `e` marked, under

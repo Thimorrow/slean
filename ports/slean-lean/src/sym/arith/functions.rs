@@ -658,21 +658,10 @@ pub mod dict {
         d.lift(x.into_obj())
     }
 
-    /// `checkInst declName inst inst'` (private): the entry for compiled callers.
-    #[lean_obj::lean_export(
-        "_private.Lean.Meta.Sym.Arith.Functions.0.Lean.Meta.Sym.Arith.checkInst",
-        boxed
-    )]
-    pub fn entry_check_inst(
-        m: &mut lean_types::monad::MetaM<'_>,
-        decl_name: Name,
-        inst: Expr,
-        inst2: Expr,
-    ) -> Res<()> {
-        check_inst_meta(m, &decl_name, &inst, &inst2)
-    }
-
     /// `checkInst` at `MetaM`.
+    #[lean_obj::lean_export(
+        "_private.Lean.Meta.Sym.Arith.Functions.0.Lean.Meta.Sym.Arith.checkInst", lends = [0, 1, 2], boxed
+    )]
     fn check_inst_meta(
         m: &mut lean_types::monad::MetaM<'_>,
         decl_name: &Name,

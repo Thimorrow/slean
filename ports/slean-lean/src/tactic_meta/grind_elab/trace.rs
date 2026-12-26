@@ -65,10 +65,10 @@ pub fn sym_init(
         &opts,
         crate::lean_globals::lean::meta::tactic::intro::TACTIC_HYGIENIC.get(),
     );
-    let r = crate::sym::grind::entry_goal_intros(
+    let r = crate::sym::grind::goal_intros(
         g.inner_mut().inner_mut(),
-        goal.clone(),
-        lean_obj::LArray::new(),
+        &goal,
+        &lean_obj::LArray::new(),
         hygienic,
     )?;
     if let IntrosResultView::Goal { goal: goal_new, .. } = r.view() {

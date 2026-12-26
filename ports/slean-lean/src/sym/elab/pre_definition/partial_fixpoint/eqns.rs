@@ -55,6 +55,9 @@ fn levels_of_head(e: &Expr) -> lean_types::List<lean_types::lean::level::Level> 
 
 /// `deltaLHSUntilFix declName declNameNonRec mvarId`: the left side's `declName` and
 /// `declNameNonRec` unfolded.
+#[lean_obj::lean_export(
+    "_private.Lean.Elab.PreDefinition.PartialFixpoint.Eqns.0.Lean.Elab.PartialFixpoint.deltaLHSUntilFix", lends = [0, 1, 2], boxed
+)]
 pub fn delta_lhs_until_fix(
     m: &mut MetaM<'_>,
     decl_name: &Name,
@@ -96,6 +99,9 @@ pub fn delta_lhs_until_fix(
 
 /// `rwFixUnder lhs`: the fixpoint equation of the `Order.fix`/`lfp_monotone` application under
 /// `lhs`'s applications and projections.
+#[lean_obj::lean_export(
+    "_private.Lean.Elab.PreDefinition.PartialFixpoint.Eqns.0.Lean.Elab.PartialFixpoint.rwFixUnder", lends = [0], boxed
+)]
 pub fn rw_fix_under(m: &mut MetaM<'_>, lhs: &Expr) -> Res<Expr> {
     if crate::data::vocab::expr::is_app_of_arity(lhs, ORDER_FIX.get(), Nat::small(4)) {
         return Ok(mk_app_n(
@@ -142,6 +148,9 @@ pub fn rw_fix_under(m: &mut MetaM<'_>, lhs: &Expr) -> Res<Expr> {
 }
 
 /// `rwFixEq mvarId`: the goal's left side unrolled once with the fixpoint equation.
+#[lean_obj::lean_export(
+    "_private.Lean.Elab.PreDefinition.PartialFixpoint.Eqns.0.Lean.Elab.PartialFixpoint.rwFixEq", lends = [0], boxed
+)]
 pub fn rw_fix_eq(m: &mut MetaM<'_>, mvar_id: &MVarId) -> Res<MVarId> {
     const DECL: &str =
         "_private.Lean.Elab.PreDefinition.PartialFixpoint.Eqns.0.Lean.Elab.PartialFixpoint.rwFixEq";
@@ -170,6 +179,9 @@ pub fn rw_fix_eq(m: &mut MetaM<'_>, mvar_id: &MVarId) -> Res<MVarId> {
 
 /// `rwFixEqWith declNameNonRec fixEq numFixed mvarId`: the packed function's occurrence on the
 /// left rewritten with `fixEq` by one `congrArg`.
+#[lean_obj::lean_export(
+    "_private.Lean.Elab.PreDefinition.PartialFixpoint.Eqns.0.Lean.Elab.PartialFixpoint.rwFixEqWith", lends = [0, 1, 2, 3], boxed
+)]
 pub fn rw_fix_eq_with(
     m: &mut MetaM<'_>,
     decl_name_non_rec: &Name,
@@ -245,53 +257,6 @@ pub fn rw_fix_eq_with(
 }
 
 // ----- C entries (the compiled signatures' argument forms)
-
-/// `deltaLHSUntilFix declName declNameNonRec mvarId`.
-#[lean_obj::lean_export(
-    "_private.Lean.Elab.PreDefinition.PartialFixpoint.Eqns.0.Lean.Elab.PartialFixpoint.deltaLHSUntilFix",
-    boxed
-)]
-pub fn entry_delta_lhs_until_fix(
-    m: &mut MetaM<'_>,
-    decl_name: Name,
-    decl_name_non_rec: Name,
-    mvar_id: MVarId,
-) -> Res<MVarId> {
-    delta_lhs_until_fix(m, &decl_name, &decl_name_non_rec, &mvar_id)
-}
-
-/// `rwFixUnder lhs`.
-#[lean_obj::lean_export(
-    "_private.Lean.Elab.PreDefinition.PartialFixpoint.Eqns.0.Lean.Elab.PartialFixpoint.rwFixUnder",
-    boxed
-)]
-pub fn entry_rw_fix_under(m: &mut MetaM<'_>, lhs: Expr) -> Res<Expr> {
-    rw_fix_under(m, &lhs)
-}
-
-/// `rwFixEq mvarId`.
-#[lean_obj::lean_export(
-    "_private.Lean.Elab.PreDefinition.PartialFixpoint.Eqns.0.Lean.Elab.PartialFixpoint.rwFixEq",
-    boxed
-)]
-pub fn entry_rw_fix_eq(m: &mut MetaM<'_>, mvar_id: MVarId) -> Res<MVarId> {
-    rw_fix_eq(m, &mvar_id)
-}
-
-/// `rwFixEqWith declNameNonRec fixEq numFixed mvarId`.
-#[lean_obj::lean_export(
-    "_private.Lean.Elab.PreDefinition.PartialFixpoint.Eqns.0.Lean.Elab.PartialFixpoint.rwFixEqWith",
-    boxed
-)]
-pub fn entry_rw_fix_eq_with(
-    m: &mut MetaM<'_>,
-    decl_name_non_rec: Name,
-    fix_eq: Name,
-    num_fixed: Nat,
-    mvar_id: MVarId,
-) -> Res<MVarId> {
-    rw_fix_eq_with(m, &decl_name_non_rec, &fix_eq, &num_fixed, &mvar_id)
-}
 
 type PfEqnInfo = lean_types::lean::elab::pre_definition::partial_fixpoint::eqns::EqnInfo;
 type PreDef = lean_types::lean::elab::pre_definition::basic::PreDefinition;

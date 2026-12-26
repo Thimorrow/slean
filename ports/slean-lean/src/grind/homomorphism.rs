@@ -934,7 +934,7 @@ pub fn add_homo_attr(
     use lean_types::lean::meta::sym::simp::theorems::TheoremApi as _;
     if fallback {
         homo_validate(m, &decl_name, attr_kind)?;
-        let thm = crate::sym::simp::theorems::entry_mk_theorem_from_decl(m, decl_name)?;
+        let thm = crate::sym::simp::theorems::mk_theorem_from_decl(m, &decl_name)?;
         let thm = thm.with_fallback(true);
         crate::grind::handles::scoped_env_extension_add(
             m,

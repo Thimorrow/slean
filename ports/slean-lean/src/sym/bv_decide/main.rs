@@ -47,6 +47,9 @@ lean_obj::import! {
 }
 
 /// `bvUnsat g hypotheses ctx`: the reflected goal handed to the CEGAR bitblaster.
+#[lean_obj::lean_export(
+    "_private.Lean.Meta.Tactic.BVDecide.Main.0.Lean.Meta.Tactic.BVDecide.bvUnsat", lends = [0, 1, 2], boxed
+)]
 fn bv_unsat(
     gm: &mut GrindM<'_>,
     goal: &MVarId,
@@ -66,6 +69,7 @@ fn bv_unsat(
 
 /// `bvDecide' target ctx`: the target closed by the preprocessing alone, or a CEGAR
 /// certificate, or a counterexample.
+#[lean_obj::lean_export("Lean.Meta.Tactic.BVDecide.bvDecide'", lends = [1], boxed)]
 pub fn bv_decide_prime(
     gm: &mut GrindM<'_>,
     target: Target,
@@ -96,6 +100,7 @@ pub fn bv_decide_prime(
 }
 
 /// `bvDecide target ctx`: `bvDecide'`, a counterexample thrown as an error explaining it.
+#[lean_obj::lean_export("Lean.Meta.Tactic.BVDecide.bvDecide", lends = [1], boxed)]
 pub fn bv_decide(gm: &mut GrindM<'_>, target: Target, ctx: &TacticContext) -> Res<CegarCert> {
     match bv_decide_prime(gm, target, ctx)?.view() {
         ExceptView::Ok { a0 } => Ok(a0.clone()),
@@ -113,34 +118,4 @@ pub fn bv_decide(gm: &mut GrindM<'_>, target: Target, ctx: &TacticContext) -> Re
         }
         ExceptView::_Phantom(..) => unreachable!(),
     }
-}
-
-/// `bvUnsat g hypotheses ctx`.
-#[lean_obj::lean_export(
-    "_private.Lean.Meta.Tactic.BVDecide.Main.0.Lean.Meta.Tactic.BVDecide.bvUnsat",
-    boxed
-)]
-pub fn entry_bv_unsat(
-    gm: &mut GrindM<'_>,
-    g: MVarId,
-    hypotheses: LArray<Hyp>,
-    ctx: TacticContext,
-) -> Res<Except<CounterExample, CegarCert>> {
-    bv_unsat(gm, &g, &hypotheses, &ctx)
-}
-
-/// `bvDecide' target ctx`.
-#[lean_obj::lean_export("Lean.Meta.Tactic.BVDecide.bvDecide'", boxed)]
-pub fn entry_bv_decide_prime(
-    gm: &mut GrindM<'_>,
-    target: Target,
-    ctx: TacticContext,
-) -> Res<Except<CounterExample, CegarCert>> {
-    bv_decide_prime(gm, target, &ctx)
-}
-
-/// `bvDecide target ctx`.
-#[lean_obj::lean_export("Lean.Meta.Tactic.BVDecide.bvDecide", boxed)]
-pub fn entry_bv_decide(gm: &mut GrindM<'_>, target: Target, ctx: TacticContext) -> Res<CegarCert> {
-    bv_decide(gm, target, &ctx)
 }

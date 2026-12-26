@@ -265,11 +265,13 @@ pub fn get_var(d: &mut NormM<'_>, x: &Nat) -> Expr {
 }
 
 /// `kind.isRing`.
+#[lean_obj::lean_export("Lean.Meta.Sym.Arith.Kind.isRing", boxed)]
 pub fn kind_is_ring(k: &Kind) -> bool {
     matches!(k.view(), KindView::CommRing { .. } | KindView::Ring { .. })
 }
 
 /// `kind.isComm`.
+#[lean_obj::lean_export("Lean.Meta.Sym.Arith.Kind.isComm", boxed)]
 pub fn kind_is_comm(k: &Kind) -> bool {
     matches!(
         k.view(),
@@ -374,6 +376,7 @@ pub fn get_arith_type_q(e: &Expr) -> Option<Expr> {
 }
 
 /// `isFieldKind kind` (private).
+#[lean_obj::lean_export("_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.isFieldKind", boxed, red_arg(x0 borrowed, x2 borrowed, x5 borrowed, void), red_arg_boxed)]
 pub fn is_field_kind(s: &mut SymM<'_>, kind: &Kind) -> Res<bool> {
     let KindView::CommRing { id } = kind.view() else {
         return Ok(false);
@@ -687,6 +690,10 @@ pub fn get_inv_vars(d: &mut NormM<'_>, vars: &[Expr]) -> Res<Vec<(Nat, Nat)>> {
 }
 
 /// `sharesMonomial p x y` (private): a monomial of `p` contains both `x` and `y`.
+#[lean_obj::lean_export(
+    "_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.sharesMonomial",
+    boxed
+)]
 pub fn shares_monomial(p: &Poly, x: &Nat, y: &Nat) -> bool {
     let mut cur = p.clone();
     loop {
@@ -740,6 +747,7 @@ pub fn inv_atom_pairs(d: &mut NormM<'_>, vars: &[Expr], p: &Poly) -> Res<Vec<(Na
 }
 
 /// `mkInvVarsOk type u ctx invsE` (private).
+#[lean_obj::lean_export("_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.mkInvVarsOk", lends = [0, 1, 2, 3])]
 pub fn mk_inv_vars_ok(ty: &Expr, u: &Level, ctx: &Expr, invs_e: &Expr) -> Expr {
     let us = Level::succ(u.clone());
     app(
@@ -752,6 +760,7 @@ pub fn mk_inv_vars_ok(ty: &Expr, u: &Level, ctx: &Expr, invs_e: &Expr) -> Expr {
 }
 
 /// `mkDefEqStep e e'` (private): `e = e'` by `Eq.refl`.
+#[lean_obj::lean_export("_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.mkDefEqStep", lends = [0, 1], boxed, red_arg(x0, x1, x2 borrowed, x5 borrowed, x6 borrowed, x7 borrowed, x8 borrowed, x9 borrowed, void), red_arg_boxed)]
 pub fn mk_def_eq_step(
     d: &mut NormM<'_>,
     e: &Expr,
@@ -779,6 +788,7 @@ pub fn mk_def_eq_step(
 }
 
 /// `polyConfig` (private): the characteristic, the structure's kind and the budget options.
+#[lean_obj::lean_export("_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.polyConfig", boxed, red_arg(x0 borrowed, x3 borrowed, x4 borrowed, x5 borrowed, x6 borrowed, x7 borrowed, void), red_arg_boxed)]
 pub fn poly_config(
     d: &mut NormM<'_>,
 ) -> Res<lean_types::lean::meta::sym::arith::safe_poly::PolyConfig> {
@@ -886,6 +896,7 @@ pub fn split_poly(char_q: Option<&Nat>, p: &Poly) -> (Poly, Poly, Int) {
 }
 
 /// `commonPart p q` (private): the monomials both have, with the smaller coefficients.
+#[lean_obj::lean_export("_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.commonPart", lends = [0, 1])]
 pub fn common_part(p: &Poly, q: &Poly) -> Poly {
     match (p.view(), q.view()) {
         (PolyView::Num { k: a }, PolyView::Num { k: b }) => {
@@ -918,16 +929,22 @@ pub fn common_part(p: &Poly, q: &Poly) -> Poly {
 }
 
 /// `mkIffSymm a b h` (private).
+#[lean_obj::lean_export("_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.mkIffSymm", lends = [0, 1, 2])]
 pub fn mk_iff_symm(a: &Expr, b: &Expr, h: &Expr) -> Expr {
     app(cl(IFF_SYMM.get(), &[]), &[a, b, h])
 }
 
 /// `mkPropExt a b h` (private).
+#[lean_obj::lean_export("_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.mkPropExt", lends = [0, 1, 2])]
 pub fn mk_prop_ext(a: &Expr, b: &Expr, h: &Expr) -> Expr {
     app(cl(PROPEXT.get(), &[]), &[a, b, h])
 }
 
 /// `polyConst p` (private).
+#[lean_obj::lean_export(
+    "_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.polyConst",
+    boxed
+)]
 pub fn poly_const(p: &Poly) -> Int {
     let mut cur = p.clone();
     loop {
@@ -941,6 +958,10 @@ pub fn poly_const(p: &Poly) -> Int {
 }
 
 /// `gcdMonCoeffs p` (private).
+#[lean_obj::lean_export(
+    "_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.gcdMonCoeffs",
+    boxed
+)]
 pub fn gcd_mon_coeffs(p: &Poly) -> Nat {
     match p.view() {
         PolyView::Num { .. } => Nat::small(0),
@@ -950,6 +971,7 @@ pub fn gcd_mon_coeffs(p: &Poly) -> Nat {
 }
 
 /// `divMonCoeffs k p` (private).
+#[lean_obj::lean_export("_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.divMonCoeffs", lends = [0, 1])]
 pub fn div_mon_coeffs(k: &Nat, p: &Poly) -> Poly {
     match p.view() {
         PolyView::Num { .. } => Poly::num(Int::from_i64(0)),
@@ -1021,7 +1043,7 @@ pub fn normalize_dvd_core(
     p: &Poly,
     vars: &[Expr],
 ) -> Res<lean_types::lean::meta::sym::arith::norm::CoreResult> {
-    use crate::sym::arith::to_expr::{int_to_expr, of_ring_expr};
+    use crate::sym::arith::to_expr::{int_to_expr, poly_expr, ring_expr};
     use lean_types::lean::meta::sym::arith::norm::CoreResult;
     let ring = get_ring(d)?;
     let g = k.nat_abs().gcd(&gcd_mon_coeffs(p));
@@ -1040,8 +1062,8 @@ pub fn normalize_dvd_core(
             &[
                 &ctx,
                 &int_to_expr(k),
-                &of_ring_expr(x.clone()),
-                &crate::sym::arith::to_expr::of_poly(q),
+                &ring_expr(x),
+                &poly_expr(&q),
                 &int_to_expr(&gi),
                 &int_to_expr(&c),
                 &eager,
@@ -1073,10 +1095,10 @@ pub fn normalize_dvd_core(
         &[
             &ctx,
             &int_to_expr(k),
-            &of_ring_expr(x.clone()),
-            &of_ring_expr(x2),
+            &ring_expr(x),
+            &ring_expr(&x2),
             &int_to_expr(&k2),
-            &crate::sym::arith::to_expr::of_poly(q),
+            &poly_expr(&q),
             &int_to_expr(&gi),
             &int_to_expr(&c),
             &eager,
@@ -1105,18 +1127,6 @@ pub fn rel_thm_name(rel: u8, comm: bool, char: bool) -> Name {
 
 // ----- C entries (the compiled signatures' argument forms)
 
-/// `Kind.isRing k`.
-#[lean_obj::lean_export("Lean.Meta.Sym.Arith.Kind.isRing", boxed)]
-pub fn entry_kind_is_ring(k: &Kind) -> bool {
-    kind_is_ring(k)
-}
-
-/// `Kind.isComm k`.
-#[lean_obj::lean_export("Lean.Meta.Sym.Arith.Kind.isComm", boxed)]
-pub fn entry_kind_is_comm(k: &Kind) -> bool {
-    kind_is_comm(k)
-}
-
 /// `getKind`.
 #[lean_obj::lean_export("Lean.Meta.Sym.Arith.getKind", boxed, red_arg(x0 borrowed, void), red_arg_boxed)]
 pub fn entry_get_kind(d: &mut NormM<'_>) -> Res<Kind> {
@@ -1127,12 +1137,6 @@ pub fn entry_get_kind(d: &mut NormM<'_>) -> Res<Kind> {
 #[lean_obj::lean_export("Lean.Meta.Sym.Arith.getArithType?")]
 pub fn entry_get_arith_type_q(e: Expr) -> LOption<Expr> {
     LOption::from_option(get_arith_type_q(&e))
-}
-
-/// `isFieldKind kind`.
-#[lean_obj::lean_export("_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.isFieldKind", boxed, red_arg(x0 borrowed, x2 borrowed, x5 borrowed, void), red_arg_boxed)]
-pub fn entry_is_field_kind(s: &mut SymM<'_>, kind: &Kind) -> Res<bool> {
-    is_field_kind(s, kind)
 }
 
 fn pair(p: (Expr, Expr)) -> lean_types::Prod<Expr, Expr> {
@@ -1235,15 +1239,6 @@ pub fn entry_get_inv_vars(
     Ok(nat_pairs(get_inv_vars(d, &v)?))
 }
 
-/// `sharesMonomial p x y`.
-#[lean_obj::lean_export(
-    "_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.sharesMonomial",
-    boxed
-)]
-pub fn entry_shares_monomial(p: &Poly, x: &Nat, y: &Nat) -> bool {
-    shares_monomial(p, x, y)
-}
-
 /// `invAtomPairs vars p`.
 #[lean_obj::lean_export(
     "_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.invAtomPairs",
@@ -1256,12 +1251,6 @@ pub fn entry_inv_atom_pairs(
 ) -> Res<LArray<lean_types::Prod<Nat, Nat>>> {
     let v: Vec<Expr> = vars.iter().cloned().collect();
     Ok(nat_pairs(inv_atom_pairs(d, &v, p)?))
-}
-
-/// `mkInvVarsOk type u ctx invsE`.
-#[lean_obj::lean_export("_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.mkInvVarsOk")]
-pub fn entry_mk_inv_vars_ok(ty: Expr, u: Level, ctx: Expr, invs_e: Expr) -> Expr {
-    mk_inv_vars_ok(&ty, &u, &ctx, &invs_e)
 }
 
 /// `mkContext type zero vars`.
@@ -1279,24 +1268,6 @@ pub fn entry_mk_context(
     mk_context(m, &ty, &zero, &v)
 }
 
-/// `polyConfig`.
-#[lean_obj::lean_export("_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.polyConfig", boxed, red_arg(x0 borrowed, x3 borrowed, x4 borrowed, x5 borrowed, x6 borrowed, x7 borrowed, void), red_arg_boxed)]
-pub fn entry_poly_config(
-    d: &mut NormM<'_>,
-) -> Res<lean_types::lean::meta::sym::arith::safe_poly::PolyConfig> {
-    poly_config(d)
-}
-
-/// `mkDefEqStep e e'`.
-#[lean_obj::lean_export("_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.mkDefEqStep", boxed, red_arg(x0, x1, x2 borrowed, x5 borrowed, x6 borrowed, x7 borrowed, x8 borrowed, x9 borrowed, void), red_arg_boxed)]
-pub fn entry_mk_def_eq_step(
-    d: &mut NormM<'_>,
-    e: Expr,
-    e2: Expr,
-) -> Res<lean_types::lean::meta::sym::simp::simp_m::Result> {
-    mk_def_eq_step(d, &e, &e2)
-}
-
 /// `splitPoly char? p`.
 #[lean_obj::lean_export("_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.splitPoly")]
 pub fn entry_split_poly(
@@ -1305,48 +1276,6 @@ pub fn entry_split_poly(
 ) -> lean_types::Prod<Poly, lean_types::Prod<Poly, Int>> {
     let (l, r, c) = split_poly(char_q.get(), &p);
     lean_types::Prod::new(l, lean_types::Prod::new(r, c))
-}
-
-/// `commonPart p q`.
-#[lean_obj::lean_export("_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.commonPart")]
-pub fn entry_common_part(p: Poly, q: Poly) -> Poly {
-    common_part(&p, &q)
-}
-
-/// `mkIffSymm a b h`.
-#[lean_obj::lean_export("_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.mkIffSymm")]
-pub fn entry_mk_iff_symm(a: Expr, b: Expr, h: Expr) -> Expr {
-    mk_iff_symm(&a, &b, &h)
-}
-
-/// `mkPropExt a b h`.
-#[lean_obj::lean_export("_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.mkPropExt")]
-pub fn entry_mk_prop_ext(a: Expr, b: Expr, h: Expr) -> Expr {
-    mk_prop_ext(&a, &b, &h)
-}
-
-/// `polyConst p`.
-#[lean_obj::lean_export(
-    "_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.polyConst",
-    boxed
-)]
-pub fn entry_poly_const(p: &Poly) -> Int {
-    poly_const(p)
-}
-
-/// `gcdMonCoeffs p`.
-#[lean_obj::lean_export(
-    "_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.gcdMonCoeffs",
-    boxed
-)]
-pub fn entry_gcd_mon_coeffs(p: &Poly) -> Nat {
-    gcd_mon_coeffs(p)
-}
-
-/// `divMonCoeffs k p`.
-#[lean_obj::lean_export("_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.divMonCoeffs")]
-pub fn entry_div_mon_coeffs(k: Nat, p: Poly) -> Poly {
-    div_mon_coeffs(&k, &p)
 }
 
 /// `modInv? k c`.
@@ -1496,6 +1425,9 @@ pub fn mk_inv_atoms_ok(
 }
 
 /// `renameMon m f commutative` (private): the variables renamed, sorted when commutative.
+#[lean_obj::lean_export(
+    "_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.renameMon", lends = [0], boxed
+)]
 fn rename_mon(
     m: &Mon,
     f: &lean_types::lean::meta::tactic::grind::var_rename::VarRename,
@@ -1527,6 +1459,9 @@ fn rename_mon(
 }
 
 /// `renamePoly p f commutative` (private): the variables renamed, the monomials re-sorted.
+#[lean_obj::lean_export(
+    "_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.renamePoly", lends = [0], boxed
+)]
 pub fn rename_poly(
     p: &Poly,
     f: &lean_types::lean::meta::tactic::grind::var_rename::VarRename,
@@ -1661,7 +1596,7 @@ pub fn mk_certificate(
     ainvs: &[(Nat, Nat, Expr)],
 ) -> Res<CoreResult> {
     use crate::sym::arith::poly::poly_to_expr;
-    use crate::sym::arith::to_expr::of_ring_expr;
+    use crate::sym::arith::to_expr::ring_expr;
     let kind = get_kind(d);
     let nat0 = || crate::data::vocab::expr::mk_nat_lit(Nat::small(0));
     let (ty, u, inst, char_q, zero) = match kind.view() {
@@ -1747,7 +1682,7 @@ pub fn mk_certificate(
     let eager = crate::lean_globals::lean::expr::EAGER_REFL_BOOL_TRUE
         .get()
         .clone();
-    let (re_e, re2_e) = (of_ring_expr(re.clone()), of_ring_expr(re2));
+    let (re_e, re2_e) = (ring_expr(re), ring_expr(&re2));
     let h = if !invs.is_empty() {
         let (field_inst, char_inst) = fc.clone().unwrap_or_else(|| {
             lean_panic("PANIC at Option.get! Init.Data.Option.BasicAux:22:14: value is none");
@@ -1858,7 +1793,7 @@ pub fn normalize_rel_core(
     lhs_only: bool,
 ) -> Res<CoreResult> {
     use crate::sym::arith::poly::poly_to_expr;
-    use crate::sym::arith::to_expr::{int_to_expr, of_poly, of_ring_expr};
+    use crate::sym::arith::to_expr::{int_to_expr, poly_expr, ring_expr};
     use lean_types::init::grind::ring::comm_solver::ExprView as RV;
     use slean_init::tactics::init::grind::ring::comm_solver as cs;
     let (eq, le) = (0u8, 1u8);
@@ -1976,9 +1911,9 @@ pub fn normalize_rel_core(
                         cl(EQ_NORM_UNSAT.get(), &[]),
                         &[
                             &ctx,
-                            &of_ring_expr(l.clone()),
-                            &of_ring_expr(r.clone()),
-                            &of_poly(q),
+                            &ring_expr(l),
+                            &ring_expr(r),
+                            &poly_expr(&q),
                             &int_to_expr(&ki),
                             &int_to_expr(&c),
                             &eager,
@@ -2107,12 +2042,7 @@ pub fn normalize_rel_core(
             mk_inv_atoms_ok(&cr, &ctx, vars, ainvs)
         };
         let ainvs_e = nat_pairs_to_expr(&ainvs_l);
-        let (le_, re_, le2, re2) = (
-            of_ring_expr(l.clone()),
-            of_ring_expr(r.clone()),
-            of_ring_expr(l2),
-            of_ring_expr(r2),
-        );
+        let (le_, re_, le2, re2) = (ring_expr(l), ring_expr(r), ring_expr(&l2), ring_expr(&r2));
         let ty = ring.r#type().clone();
         let h = if let Some((q, k, c)) = tight {
             if rel == eq {
@@ -2129,7 +2059,7 @@ pub fn normalize_rel_core(
                         &re_,
                         &le2,
                         &re2,
-                        &of_poly(q),
+                        &poly_expr(&q),
                         &int_to_expr(&k),
                         &int_to_expr(&c),
                         &eager,
@@ -2311,7 +2241,7 @@ fn normalize_rel_core_semiring(
     vars: &[Expr],
 ) -> Res<CoreResult> {
     use crate::sym::arith::poly::{poly_is_zero, poly_to_expr};
-    use crate::sym::arith::to_expr::of_ring_expr;
+    use crate::sym::arith::to_expr::ring_expr;
     use lean_types::lean::meta::sym::simp::simp_m::Result as SResult;
     use slean_init::tactics::init::grind::ring::comm_solver as cs;
     let kind = get_kind(d);
@@ -2480,14 +2410,7 @@ fn normalize_rel_core_semiring(
         mk_expected_prop_hint(
             app(
                 cl(norm_s, &[&u]),
-                &[
-                    &ty,
-                    &inst,
-                    &ctx,
-                    &of_ring_expr(x.clone()),
-                    &of_ring_expr(xc.clone()),
-                    &eager,
-                ],
+                &[&ty, &inst, &ctx, &ring_expr(x), &ring_expr(&xc), &eager],
             ),
             mk_eq(&u, &ty, ex, exc),
         )
@@ -2609,32 +2532,6 @@ pub fn entry_mk_inv_atoms_ok(
     mk_inv_atoms_ok(&ring, &ctx, &v, &ainvs_of(&a))
 }
 
-/// `renameMon m f commutative`.
-#[lean_obj::lean_export(
-    "_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.renameMon",
-    boxed
-)]
-pub fn entry_rename_mon(
-    m: Mon,
-    f: &lean_types::lean::meta::tactic::grind::var_rename::VarRename,
-    comm: bool,
-) -> Mon {
-    rename_mon(&m, f, comm)
-}
-
-/// `renamePoly p f commutative`.
-#[lean_obj::lean_export(
-    "_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.renamePoly",
-    boxed
-)]
-pub fn entry_rename_poly(
-    p: Poly,
-    f: &lean_types::lean::meta::tactic::grind::var_rename::VarRename,
-    comm: bool,
-) -> Poly {
-    rename_poly(&p, f, comm)
-}
-
 /// `compactVars re`.
 #[lean_obj::lean_export("_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.compactVars", boxed, red_arg(x0, x2 borrowed, void), red_arg_boxed)]
 pub fn entry_compact_vars(
@@ -2735,6 +2632,9 @@ use lean_types::lean::meta::sym::simp::simp_m::{Result as SResult, ResultView};
 
 /// `chainResults e e₁ r₁ r₂` (private): `r₁ : e = e₁` chained with `r₂`, a result for `e₁`; the
 /// chain is `done` when `r₂` is.
+#[lean_obj::lean_export(
+    "_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.chainResults", lends = [0, 2, 3], boxed
+)]
 pub fn chain_results(
     s: &mut SymM<'_>,
     e: &Expr,
@@ -2770,6 +2670,10 @@ pub fn chain_results(
 
 /// `isMonomial p` (private): `k` or `k * m`, a polynomial with at most one monomial and no
 /// constant.
+#[lean_obj::lean_export(
+    "_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.isMonomial",
+    boxed
+)]
 pub fn is_monomial(p: &Poly) -> bool {
     match p.view() {
         PolyView::Num { .. } => true,
@@ -2806,34 +2710,13 @@ names! {
 
 /// `isInterpreted e` (private): `visit` interprets the head of `e` (an arithmetic operator, a
 /// cast of a numeral, or a numeral).
+#[lean_obj::lean_export(
+    "_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.isInterpreted", lends = [0], boxed
+)]
 pub fn is_interpreted(e: &Expr) -> bool {
     get_arith_type_q(e).is_some()
         || crate::data::vocab::expr::is_app_of_arity(e, OF_NAT_OF_NAT_N.get(), Nat::small(3))
         || crate::data::vocab::expr::is_app_of_arity(e, BIT_VEC_OF_NAT.get(), Nat::small(2))
-}
-
-/// `chainResults e e₁ r₁ r₂` (private).
-#[lean_obj::lean_export(
-    "_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.chainResults",
-    boxed
-)]
-pub fn entry_chain_results(
-    s: &mut SymM<'_>,
-    e: Expr,
-    e1: Expr,
-    r1: SResult,
-    r2: SResult,
-) -> Res<SResult> {
-    chain_results(s, &e, e1, &r1, &r2)
-}
-
-/// `isMonomial p` (private).
-#[lean_obj::lean_export(
-    "_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.isMonomial",
-    boxed
-)]
-pub fn entry_is_monomial(p: &Poly) -> bool {
-    is_monomial(p)
 }
 
 /// `allInvVars invVars m` (private).
@@ -2843,15 +2726,6 @@ pub fn entry_is_monomial(p: &Poly) -> bool {
 )]
 pub fn entry_all_inv_vars(inv_vars: &lean_obj::Obj, m: &Mon) -> bool {
     all_inv_vars(PersistentHashMap::<Nat, Nat>::cast_ref(inv_vars), m)
-}
-
-/// `isInterpreted e` (private).
-#[lean_obj::lean_export(
-    "_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.isInterpreted",
-    boxed
-)]
-pub fn entry_is_interpreted(e: Expr) -> bool {
-    is_interpreted(&e)
 }
 
 // ---------------------------------------------------------------------------------------------

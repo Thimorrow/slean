@@ -394,6 +394,9 @@ pub fn simp_cond(d: &mut SimpM<'_>, e: Expr) -> Res<SResult> {
 /// `simpMatch declName e` (private): a reducible `match` reduced, otherwise its discriminants
 /// simplified.
 #[allow(unreachable_code)]
+#[lean_obj::lean_export(
+    "_private.Lean.Meta.Sym.Simp.ControlFlow.0.Lean.Meta.Sym.Simp.simpMatch", lends = [0], boxed
+)]
 pub fn simp_match(d: &mut SimpM<'_>, decl_name: &Name, e: Expr) -> Res<SResult> {
     // spec 036 FR4: v4.37's simpMatch also reduces matches on literal discriminants with the match
     // equations; it is held there and Rust callers reach the compiled original.
@@ -448,13 +451,4 @@ pub fn simp_control(d: &mut SimpM<'_>, e: Expr) -> Res<SResult> {
 #[lean_obj::lean_export("Lean.Meta.Sym.Simp.reduceControl", boxed)]
 pub fn reduce_control(d: &mut SimpM<'_>, e: Expr) -> Res<SResult> {
     Ok(result_mark_as_not_done(simp_control(d, e)?))
-}
-
-/// `simpMatch declName e` (the compiled signature's argument forms).
-#[lean_obj::lean_export(
-    "_private.Lean.Meta.Sym.Simp.ControlFlow.0.Lean.Meta.Sym.Simp.simpMatch",
-    boxed
-)]
-pub fn entry_simp_match(d: &mut SimpM<'_>, decl_name: Name, e: Expr) -> Res<SResult> {
-    simp_match(d, &decl_name, e)
 }

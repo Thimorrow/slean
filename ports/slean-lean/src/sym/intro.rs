@@ -308,6 +308,7 @@ fn mk_name(
 
 /// `intros mvarId names hygienic`: the leading binders introduced (as many as `names`, or all
 /// when it is empty); `failed` when none is.
+#[lean_obj::lean_export("Lean.Meta.Sym.intros", lends = [1], boxed)]
 pub fn intros(
     s: &mut SymM<'_>,
     mvar_id: MVarId,
@@ -365,15 +366,4 @@ pub fn entry_intro_n(
     hygienic: bool,
 ) -> Res<IntrosResult> {
     intro_n(s, mvar_id, crate::sym::loose_bvars_s::small(&num), hygienic)
-}
-
-/// `intros mvarId names hygienic`.
-#[lean_obj::lean_export("Lean.Meta.Sym.intros", boxed)]
-pub fn entry_intros(
-    s: &mut SymM<'_>,
-    mvar_id: MVarId,
-    names: LArray<Name>,
-    hygienic: bool,
-) -> Res<IntrosResult> {
-    intros(s, mvar_id, &names, hygienic)
 }

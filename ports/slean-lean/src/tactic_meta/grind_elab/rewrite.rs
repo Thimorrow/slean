@@ -172,7 +172,7 @@ pub fn rw_target(t: &mut GrindTacticM<'_>, symm: bool, term_stx: Syntax) -> Res<
             }
             let ty = crate::meta::infer_type::exports::infer_type_imp(meta(t), heq.clone())?;
             let heq_type = crate::grind::handles::instantiate_mvars(meta(t), ty);
-            let heq_type2 = crate::sym::sym_m::entry_unfold_reducible(meta(t), heq_type.clone())?;
+            let heq_type2 = crate::sym::sym_m::unfold_reducible(meta(t), heq_type.clone())?;
             let heq = if heq_type.ptr_eq(&heq_type2) {
                 heq
             } else {

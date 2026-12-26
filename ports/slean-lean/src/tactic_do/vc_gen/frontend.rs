@@ -415,7 +415,7 @@ fn theorems_rewrite_simproc(
                 .map_err(Value::into_obj)
             },
         );
-        crate::sym::simp::rewrite::entry_theorems_rewrite(d, &thms, discharge.into_obj(), e)
+        crate::sym::simp::rewrite::theorems_rewrite(d, &thms, &discharge.into_obj(), &e)
     })
 }
 

@@ -17,6 +17,7 @@ use lean_types::prelude::*;
 const DECL: &str = "PANIC at Lean.Elab.TerminationMeasure.structuralArg Lean.Elab.PreDefinition.TerminationMeasure";
 
 /// `measure.structuralArg`: the index of the parameter the measure's body is.
+#[lean_obj::lean_export("Lean.Elab.TerminationMeasure.structuralArg", lends = [0], boxed)]
 pub fn structural_arg(m: &mut MetaM<'_>, measure: &TerminationMeasure) -> Res<Nat> {
     if !measure.structural() {
         return crate::core::rt::monad_env::panic_throw_default(lean_obj::LString::new(&format!(
@@ -42,12 +43,6 @@ pub fn structural_arg(m: &mut MetaM<'_>, measure: &TerminationMeasure) -> Res<Na
             }
         }
     })
-}
-
-/// `measure.structuralArg`.
-#[lean_obj::lean_export("Lean.Elab.TerminationMeasure.structuralArg", boxed)]
-pub fn entry_structural_arg(m: &mut MetaM<'_>, measure: TerminationMeasure) -> Res<Nat> {
-    structural_arg(m, &measure)
 }
 
 type TermM<'a> = lean_types::monad::TermM<'a>;
@@ -409,6 +404,7 @@ fn node(info: &lean_types::init::prelude::SourceInfo, kind: &Name, args: Vec<Syn
 
 /// `TerminationMeasure.delab arity extraParams measure`: the `termination_by` clause of the
 /// measure (for `termination_by?`), its variables named after the binders after the colon.
+#[lean_obj::lean_export("Lean.Elab.TerminationMeasure.delab", boxed)]
 pub fn delab(
     m: &mut MetaM<'_>,
     arity: &Nat,
@@ -434,17 +430,6 @@ pub fn delab(
             },
         ),
     )
-}
-
-/// `TerminationMeasure.delab arity extraParams measure` as an entry.
-#[lean_obj::lean_export("Lean.Elab.TerminationMeasure.delab", boxed)]
-pub fn entry_delab(
-    m: &mut MetaM<'_>,
-    arity: &Nat,
-    extra_params: Nat,
-    measure: TerminationMeasure,
-) -> Res<Syntax> {
-    delab(m, arity, extra_params, measure)
 }
 
 /// `delab.go measure n vars` (private) as a `DelabM` action.

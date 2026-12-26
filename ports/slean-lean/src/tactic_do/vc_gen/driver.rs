@@ -372,7 +372,7 @@ pub fn elab_invariant(
             return Ok(false);
         }
         if let Some(val) = crate::meta::basic::MetaOps::get_expr_mvar_assignment(m, mv) {
-            let val = crate::sym::sym_m::entry_unfold_reducible(m, val)?;
+            let val = crate::sym::sym_m::unfold_reducible(m, val)?;
             let val = crate::sym::sym_m::share_common(s, val)?;
             crate::tactic::calls::assign(s.inner_mut(), mv, val);
         }

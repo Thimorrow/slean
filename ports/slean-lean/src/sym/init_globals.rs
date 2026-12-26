@@ -4,15 +4,6 @@
 
 use lean_obj::{Nat, Obj};
 
-/// `mkSymSimpAttr`'s `(ref : Name := by exact decl_name%)` (Sym/Simp/Attr.lean).
-#[lean_obj::lean_export(
-    "Lean.Meta.Sym.Simp.mkSymSimpAttr._auto_1",
-    module = "Lean.Meta.Sym.Simp.Attr"
-)]
-pub fn mk_sym_simp_attr_auto_1() -> Obj {
-    crate::env::globals::by_exact_decl_name()
-}
-
 /// `registerSymSimpAttr`'s `(ref : Name := by exact decl_name%)` (Sym/Simp/Attr.lean).
 #[lean_obj::lean_export(
     "Lean.Meta.Sym.Simp.registerSymSimpAttr._auto_1",

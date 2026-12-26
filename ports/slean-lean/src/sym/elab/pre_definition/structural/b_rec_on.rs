@@ -793,6 +793,7 @@ fn process_app(
 }
 
 /// `mkBRecOnMotive recArgInfo value type`.
+#[lean_obj::lean_export("Lean.Elab.Structural.mkBRecOnMotive", lends = [0, 1, 2], boxed)]
 pub fn mk_brec_on_motive(
     m: &mut MetaM<'_>,
     info: &RecArgInfo,
@@ -1070,17 +1071,6 @@ pub fn entry_to_below(
     let nip = num_ind_params.to_usize().unwrap_or(usize::MAX);
     let fi = fn_index.to_usize().unwrap_or(usize::MAX);
     to_below(m, &below, nip, &positions, fi, &rec_arg)
-}
-
-/// `mkBRecOnMotive recArgInfo value type`.
-#[lean_obj::lean_export("Lean.Elab.Structural.mkBRecOnMotive", boxed)]
-pub fn entry_mk_brec_on_motive(
-    m: &mut MetaM<'_>,
-    info: RecArgInfo,
-    value: Expr,
-    ty: Expr,
-) -> Res<Expr> {
-    mk_brec_on_motive(m, &info, &value, &ty)
 }
 
 /// `mkBRecOnF recArgInfos positions recArgInfo value FType`.

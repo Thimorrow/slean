@@ -40,6 +40,7 @@ pub fn preprocess_expr(s: &mut SymM<'_>, e: Expr) -> Res<Expr> {
 }
 
 /// `preprocessLCtx lctx` (private): the declarations preprocessed, reindexed without gaps.
+#[lean_obj::lean_export("_private.Lean.Meta.Sym.Util.0.Lean.Meta.Sym.preprocessLCtx", lends = [0], boxed)]
 pub fn preprocess_lctx(s: &mut SymM<'_>, lctx: &LocalContext) -> Res<LocalContext> {
     type Decls = PersistentArray<LOption<LocalDecl>>;
     type ByFVar = PersistentHashMap<FVarId, LocalDecl>;
@@ -280,14 +281,9 @@ pub fn entry_mvar_id_check_max_shared(s: &mut SymM<'_>, mvar_id: MVarId, msg: LS
     mvar_id_check_max_shared(s, mvar_id, msg.as_str())
 }
 
-/// `preprocessLCtx lctx`.
-#[lean_obj::lean_export("_private.Lean.Meta.Sym.Util.0.Lean.Meta.Sym.preprocessLCtx", boxed)]
-pub fn entry_preprocess_lctx(s: &mut SymM<'_>, lctx: LocalContext) -> Res<LocalContext> {
-    preprocess_lctx(s, &lctx)
-}
-
 /// `normalizeLevels e`: the levels of `e`'s constants and sorts normalized (`Core.transform`
 /// rewriting each one in place and not visiting inside it).
+#[lean_obj::lean_export("Lean.Meta.Sym.normalizeLevels", boxed)]
 pub fn normalize_levels(c: &mut lean_types::monad::CoreM<'_>, e: Expr) -> Res<Expr> {
     use crate::meta::transform::Step;
     if levels_already_normalized(&e) {
@@ -321,10 +317,4 @@ pub fn normalize_levels(c: &mut lean_types::monad::CoreM<'_>, e: Expr) -> Res<Ex
         })
     };
     crate::meta::transform::core_transform(c, &e, &mut pre, &mut crate::meta::transform::core_done)
-}
-
-/// `normalizeLevels e`.
-#[lean_obj::lean_export("Lean.Meta.Sym.normalizeLevels", boxed)]
-pub fn entry_normalize_levels(c: &mut lean_types::monad::CoreM<'_>, e: Expr) -> Res<Expr> {
-    normalize_levels(c, e)
 }

@@ -140,7 +140,7 @@ pub fn backward_rule_apply_checked(
         return Ok(r);
     }
     let original_type = get_type(meta_v(v), goal)?;
-    let normalized = crate::sym::sym_m::entry_unfold_reducible(meta_v(v), original_type.clone())?;
+    let normalized = crate::sym::sym_m::unfold_reducible(meta_v(v), original_type.clone())?;
     if calls::expr_eqv(&normalized, &original_type) {
         return Ok(r);
     }

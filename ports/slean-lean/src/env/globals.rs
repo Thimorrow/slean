@@ -210,6 +210,10 @@ static G_BY_RFL: lean_obj::LeanLazy<Obj> = lean_obj::LeanLazy::new(|| {
 
 /// `by exact decl_name%`: the `(ref : Name := by exact decl_name%)` default of a registration
 /// function, for the other crates' `_auto_N` constants (one shared closed `Syntax`).
+#[lean_obj::lean_export(
+    "Lean.Meta.Sym.Simp.mkSymSimpAttr._auto_1",
+    module = "Lean.Meta.Sym.Simp.Attr"
+)]
 pub fn by_exact_decl_name() -> Obj {
     G_BY_EXACT_DECL_NAME.get().clone()
 }

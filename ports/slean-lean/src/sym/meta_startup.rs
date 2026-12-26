@@ -201,7 +201,7 @@ fn register_sym_simp_attr(
     descr: &str,
     r: &[&str],
 ) -> Result<lean_obj::Obj, lean_types::init::system::io_error::Error> {
-    crate::sym::simp::attr::entry_register_sym_simp_attr(
+    crate::sym::simp::attr::register_sym_simp_attr(
         lean_obj::Shared::new(crate::core::rt::names::name(attr)).into_inner(),
         lean_obj::Shared::new(lean_obj::LString::new(descr)).into_inner(),
         lean_obj::Shared::new(crate::core::rt::names::name(r)).into_inner(),

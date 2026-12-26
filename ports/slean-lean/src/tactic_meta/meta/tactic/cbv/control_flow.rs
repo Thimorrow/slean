@@ -1461,12 +1461,7 @@ pub fn theorems_rewrite_discharge_none(
     thms: &lean_types::lean::meta::sym::simp::theorems::Theorems,
     e: &Expr,
 ) -> Res<SResult> {
-    crate::sym::simp::rewrite::entry_theorems_rewrite(
-        d,
-        thms,
-        discharge_none_pap().into_obj(),
-        e.clone(),
-    )
+    crate::sym::simp::rewrite::theorems_rewrite(d, thms, &discharge_none_pap().into_obj(), &e)
 }
 
 /// `tryMatchEquations appFn e`: the match equations of `appFn` rewriting `e`.

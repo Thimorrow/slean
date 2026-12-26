@@ -59,6 +59,10 @@ fn mk_decreasing_proof(m: &mut MetaM<'_>, decreasing_prop: Expr) -> Res<Expr> {
 }
 
 /// `getLCtxId`: the last declaration of the local context.
+#[lean_obj::lean_export(
+    "_private.Lean.Elab.PreDefinition.WF.Fix.0.Lean.Elab.WF.getLCtxId",
+    boxed
+)]
 pub fn get_lctx_id(m: &mut MetaM<'_>) -> Res<FVarId> {
     let lctx = m.lctx().clone();
     if crate::data::vocab::local_context::is_empty(&lctx) {
@@ -646,15 +650,6 @@ pub fn lctx_id_is_valid(m: &mut MetaM<'_>, id: &FVarId) -> bool {
     crate::data::vocab::local_context::contains(&lctx, id)
 }
 
-/// `getLCtxId`.
-#[lean_obj::lean_export(
-    "_private.Lean.Elab.PreDefinition.WF.Fix.0.Lean.Elab.WF.getLCtxId",
-    boxed
-)]
-pub fn entry_get_lctx_id(m: &mut MetaM<'_>) -> Res<FVarId> {
-    get_lctx_id(m)
-}
-
 /// `LCtxId.isValid lctxid`.
 #[lean_obj::lean_export("_private.Lean.Elab.PreDefinition.WF.Fix.0.Lean.Elab.WF.LCtxId.isValid", boxed, red_arg(x0 borrowed, x1 borrowed, void), red_arg_boxed)]
 pub fn entry_lctx_id_is_valid(m: &mut MetaM<'_>, id: &FVarId) -> Res<bool> {
@@ -1212,6 +1207,7 @@ fn solve_decreasing_goals_fn(
 /// recursive calls in `value` (its unassigned metavariables, the subsumed ones assigned), solved
 /// per function by its `decreasing_by` or the default `decreasing_tactic`, under
 /// `withoutExporting`.
+#[lean_obj::lean_export("Lean.Elab.WF.solveDecreasingGoals", boxed)]
 pub fn solve_decreasing_goals(
     m: &mut MetaM<'_>,
     fun_names: LArray<Name>,
@@ -1263,18 +1259,4 @@ pub fn solve_decreasing_goals(
         }
         Ok(m.instantiate_mvars(value.clone()))
     })
-}
-
-/// `solveDecreasingGoals`'s entry.
-#[lean_obj::lean_export("Lean.Elab.WF.solveDecreasingGoals", boxed)]
-pub fn entry_solve_decreasing_goals(
-    m: &mut MetaM<'_>,
-    fun_names: LArray<Name>,
-    args_packer: lean_types::lean::meta::args_packer::basic::ArgsPacker,
-    decr_tactics: LArray<
-        lean_types::Option<lean_types::lean::elab::pre_definition::termination_hint::DecreasingBy>,
-    >,
-    value: Expr,
-) -> Res<Expr> {
-    solve_decreasing_goals(m, fun_names, args_packer, decr_tactics, value)
 }

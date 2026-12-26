@@ -26,6 +26,7 @@ use lean_types::prelude::*;
 type Res<T> = Result<T, Exception>;
 
 /// `reduceBeta? e`: `e` beta-reduced when its head is a lambda.
+#[lean_obj::lean_export("Lean.Meta.Sym.reduceBeta?", lends = [0], boxed)]
 pub fn reduce_beta_q(s: &mut SymM<'_>, e: &Expr) -> Res<LOption<Expr>> {
     if !matches!(e.view(), ExprView::App { .. }) {
         return Ok(LOption::none());
@@ -40,6 +41,7 @@ pub fn reduce_beta_q(s: &mut SymM<'_>, e: &Expr) -> Res<LOption<Expr>> {
 }
 
 /// `reduceZeta? e`: the `let`/`have` telescope `e` with its values substituted.
+#[lean_obj::lean_export("Lean.Meta.Sym.reduceZeta?", lends = [0], boxed)]
 pub fn reduce_zeta_q(s: &mut SymM<'_>, e: &Expr) -> Res<LOption<Expr>> {
     // v4.37 also reduces a telescope at the head of an application, `(let x := v; f[x]) a` to
     // `f[v] a` (spec 036 FR4).
@@ -107,6 +109,7 @@ pub fn reduce_zeta_delta_q(
 }
 
 /// `reduceProjApp? e`: a (non-class) projection function applied to a constructor, reduced.
+#[lean_obj::lean_export("Lean.Meta.Sym.reduceProjApp?", lends = [0], boxed)]
 pub fn reduce_proj_app_q(s: &mut SymM<'_>, e: &Expr) -> Res<LOption<Expr>> {
     let ExprView::Const { decl_name, .. } = e.get_app_fn().view() else {
         return Ok(LOption::none());
@@ -153,7 +156,7 @@ pub fn reduce_matcher_app_q(s: &mut SymM<'_>, e: &Expr) -> Res<LOption<Expr>> {
     else {
         return Ok(LOption::none());
     };
-    let e2 = crate::sym::sym_m::entry_fold_projs(s.inner_mut(), e2)?;
+    let e2 = crate::sym::sym_m::fold_projs(s.inner_mut(), e2)?;
     Ok(LOption::some(share(s, e2)?))
 }
 
@@ -170,22 +173,4 @@ pub fn entry_reduce_zeta_delta_q(
     reduce_zeta_delta_q(s, &e, |fvar_id| {
         unfold.into_apply1(fvar_id.clone().into_obj()).unbox() == Some(1)
     })
-}
-
-/// `reduceBeta? e`.
-#[lean_obj::lean_export("Lean.Meta.Sym.reduceBeta?", boxed)]
-pub fn entry_reduce_beta_q(s: &mut SymM<'_>, e: Expr) -> Res<LOption<Expr>> {
-    reduce_beta_q(s, &e)
-}
-
-/// `reduceZeta? e`.
-#[lean_obj::lean_export("Lean.Meta.Sym.reduceZeta?", boxed)]
-pub fn entry_reduce_zeta_q(s: &mut SymM<'_>, e: Expr) -> Res<LOption<Expr>> {
-    reduce_zeta_q(s, &e)
-}
-
-/// `reduceProjApp? e`.
-#[lean_obj::lean_export("Lean.Meta.Sym.reduceProjApp?", boxed)]
-pub fn entry_reduce_proj_app_q(s: &mut SymM<'_>, e: Expr) -> Res<LOption<Expr>> {
-    reduce_proj_app_q(s, &e)
 }

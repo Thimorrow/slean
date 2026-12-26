@@ -873,7 +873,7 @@ pub fn report_term_measure(m: &mut MetaM<'_>, pre_def: PreDefinition, rec_arg_po
     })?;
     let measure = TerminationMeasure::mk(lean_types::init::prelude::Syntax::missing(), true, f);
     let arity = super::b_rec_on::lambda_telescope(m, value, |_, xs, _| Ok(xs.len()))?;
-    let stx = crate::sym::elab::pre_definition::termination_measure::entry_delab(
+    let stx = crate::sym::elab::pre_definition::termination_measure::delab(
         m,
         &Nat::from_u64(arity as u64),
         term.extra_params().clone(),

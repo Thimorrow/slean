@@ -236,6 +236,7 @@ fn with_caching(
 }
 
 /// `isTrueCond e`: `True` or `true = true`.
+#[lean_obj::lean_export("_private.Lean.Meta.Sym.Canon.0.Lean.Meta.Sym.Canon.isTrueCond", lends = [0], boxed)]
 pub fn is_true_cond(e: &Expr) -> bool {
     let (f, args) = spine(e);
     if app_of(&f, &args, TRUE.get(), 0).is_some() {
@@ -249,6 +250,9 @@ pub fn is_true_cond(e: &Expr) -> bool {
 }
 
 /// `isFalseCond e`: `False` or `false = true`.
+#[lean_obj::lean_export(
+    "_private.Lean.Meta.Sym.Canon.0.Lean.Meta.Sym.Canon.isFalseCond", lends = [0], boxed
+)]
 pub fn is_false_cond(e: &Expr) -> bool {
     let (f, args) = spine(e);
     if app_of(&f, &args, FALSE.get(), 0).is_some() {
@@ -991,21 +995,6 @@ pub fn entry_norm_of_nat_args_q(
     Ok(LOption::from_option(
         norm_of_nat_args_q(m, &v)?.map(LArray::from_vec),
     ))
-}
-
-/// `isTrueCond e`.
-#[lean_obj::lean_export("_private.Lean.Meta.Sym.Canon.0.Lean.Meta.Sym.Canon.isTrueCond", boxed)]
-pub fn entry_is_true_cond(e: Expr) -> bool {
-    is_true_cond(&e)
-}
-
-/// `isFalseCond e`.
-#[lean_obj::lean_export(
-    "_private.Lean.Meta.Sym.Canon.0.Lean.Meta.Sym.Canon.isFalseCond",
-    boxed
-)]
-pub fn entry_is_false_cond(e: Expr) -> bool {
-    is_false_cond(&e)
 }
 
 // ----- `instReprShouldCanonResult` (private): `⟨fun r _ => r's name⟩`, a closure of its exported

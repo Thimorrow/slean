@@ -157,6 +157,7 @@ fn visit(m: &mut MetaM<'_>, decl_name: &Name, rec_arg_pos: &Nat, e: &Expr) -> Re
 
 /// `addSmartUnfoldingDefAux preDef recArgPos`: `preDef` renamed to its `_sunfold` name, with
 /// the smart unfolding annotations and default modifiers.
+#[lean_obj::lean_export("Lean.Elab.Structural.addSmartUnfoldingDefAux", lends = [0, 1], boxed)]
 pub fn add_smart_unfolding_def_aux(
     m: &mut MetaM<'_>,
     pre_def: &PreDefinition,
@@ -177,16 +178,6 @@ pub fn add_smart_unfolding_def_aux(
 }
 
 // ----- C entries (the compiled signatures' argument forms)
-
-/// `addSmartUnfoldingDefAux preDef recArgPos`.
-#[lean_obj::lean_export("Lean.Elab.Structural.addSmartUnfoldingDefAux", boxed)]
-pub fn entry_add_smart_unfolding_def_aux(
-    m: &mut MetaM<'_>,
-    pre_def: PreDefinition,
-    rec_arg_pos: Nat,
-) -> Res<PreDefinition> {
-    add_smart_unfolding_def_aux(m, &pre_def, &rec_arg_pos)
-}
 
 /// `addSmartUnfoldingDef docCtx preDef recArgPos` (`TermElabM`): unless `preDef` is a proof, its
 /// smart-unfolding definition (`addSmartUnfoldingDefAux`) added by `addNonRec` (`cleanupValue`,

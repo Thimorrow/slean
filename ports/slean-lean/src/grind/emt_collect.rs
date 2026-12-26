@@ -1049,7 +1049,7 @@ pub fn get_pattern_arg_kinds(
 /// unfolded, normalized (when asked) and eta-reduced, offsets detected and projections folded.
 pub fn preprocess_pattern(m: &mut MetaM<'_>, pat: Expr, normalize_pattern: bool) -> Res<Expr> {
     let pat = m.instantiate_mvars(pat);
-    let pat = crate::sym::sym_m::entry_unfold_reducible(m, pat)?;
+    let pat = crate::sym::sym_m::unfold_reducible(m, pat)?;
     let pat = if normalize_pattern {
         let cfg = crate::grind::e_match_theorem::norm_config();
         let n = crate::grind::normalizer::normalize_imp(m, pat, cfg)?;

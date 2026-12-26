@@ -64,6 +64,9 @@ fn add_hyps(m: &mut PreProcessM<'_>, hyps: Vec<Hyp>) -> Res<()> {
 
 /// `structuresPass.postprocess goal`: the hypotheses simplified with the structure and default
 /// type-analysis lemmas.
+#[lean_obj::lean_export(
+    "_private.Lean.Meta.Tactic.BVDecide.Normalize.Structures.0.Lean.Meta.Tactic.BVDecide.Normalize.structuresPass.postprocess", lends = [0], boxed
+)]
 pub fn postprocess(m: &mut PreProcessM<'_>, goal: &MVarId) -> Res<bool> {
     with_mvar_context(m, goal, |m| {
         let methods = add_structure_simp_lemmas(m, default_methods())?;
@@ -173,15 +176,6 @@ pub fn entry_structures_run(m: &mut PreProcessM<'_>) -> Res<lean_obj::Obj> {
     Ok(lean_obj::Obj::boxed(structures_run(m)? as usize))
 }
 
-/// `structuresPass.postprocess goal`.
-#[lean_obj::lean_export(
-    "_private.Lean.Meta.Tactic.BVDecide.Normalize.Structures.0.Lean.Meta.Tactic.BVDecide.Normalize.structuresPass.postprocess",
-    boxed
-)]
-pub fn entry_postprocess(m: &mut PreProcessM<'_>, goal: MVarId) -> Res<bool> {
-    postprocess(m, &goal)
-}
-
 // ----- `addStructureSimpLemmas`
 
 /// `getConstInfoInduct n` (src/Lean/MonadEnv.lean): the inductive, else ``throwError
@@ -253,6 +247,7 @@ fn find_ext_iff_thms(
 /// `addStructureSimpLemmas methods`: the interesting structures' `ext_iff` theorems after the
 /// methods' `post`; pushing their projections into `ite`/`cond` and reducing a projection of a
 /// constructor after their `pre`.
+#[lean_obj::lean_export("Lean.Meta.Tactic.BVDecide.Normalize.addStructureSimpLemmas", boxed)]
 pub fn add_structure_simp_lemmas(m: &mut PreProcessM<'_>, methods: Methods) -> Res<Methods> {
     use crate::core::rt::trace::MetaStack;
     use lean_types::lean::declaration::{ConstantValApi, InductiveValApi};
@@ -292,10 +287,8 @@ pub fn add_structure_simp_lemmas(m: &mut PreProcessM<'_>, methods: Methods) -> R
                     crate::data::vocab::message::message_of_name(t),
                 )
             })?;
-            let thm = crate::sym::simp::theorems::entry_mk_theorem_from_decl(
-                m.meta_m_mut(),
-                ext_iff_thm,
-            )?;
+            let thm =
+                crate::sym::simp::theorems::mk_theorem_from_decl(m.meta_m_mut(), &ext_iff_thm)?;
             ext_theorems = crate::sym::simp::theorems::theorems_insert(ext_theorems, thm);
         }
         let struct_info = crate::env::structure::get_structure_info(env.clone(), c.clone());
@@ -371,12 +364,6 @@ pub fn add_structure_simp_lemmas(m: &mut PreProcessM<'_>, methods: Methods) -> R
         ),
     );
     Ok(Methods::mk(pre, post))
-}
-
-/// `addStructureSimpLemmas methods`.
-#[lean_obj::lean_export("Lean.Meta.Tactic.BVDecide.Normalize.addStructureSimpLemmas", boxed)]
-pub fn entry_add_structure_simp_lemmas(m: &mut PreProcessM<'_>, methods: Methods) -> Res<Methods> {
-    add_structure_simp_lemmas(m, methods)
 }
 
 /// This module's closed constants (spec 016): compiled Rust, each computed once, on first

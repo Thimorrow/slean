@@ -2043,10 +2043,7 @@ fn mk_ring_context(m: &mut PM<'_>, h: Expr) -> Res<Expr> {
         N_CTX_RE.get(),
         &cnst0(C_CR_EXPR.get()),
         |e| {
-            crate::sym::arith::to_expr::of_ring_expr(svr::expr_rename_vars(
-                RingExpr::cast_ref(e),
-                &r,
-            ))
+            crate::sym::arith::to_expr::ring_expr(&svr::expr_rename_vars(RingExpr::cast_ref(e), &r))
         },
     );
     let h = mk_let_of_map(
@@ -2054,7 +2051,9 @@ fn mk_ring_context(m: &mut PM<'_>, h: Expr) -> Res<Expr> {
         h,
         N_CTX_RP.get(),
         &cnst0(C_CR_POLY.get()),
-        |p| crate::sym::arith::to_expr::of_poly(svr::poly_rename_vars(RingPoly::cast_ref(p), &r)),
+        |p| {
+            crate::sym::arith::to_expr::poly_expr(&svr::poly_rename_vars(RingPoly::cast_ref(p), &r))
+        },
     );
     let rc = m.ctx().ring_ctx().clone();
     let h = slean_leanobj::abstract_::abstract_(&h, &LArray::from_vec(vec![rc]));

@@ -794,7 +794,7 @@ pub fn wp_head_reduce_q(
     let Some(f2) = r.get().cloned() else {
         return Ok(None);
     };
-    let f2 = crate::sym::sym_m::entry_unfold_reducible(meta_v(v), f2)?;
+    let f2 = crate::sym::sym_m::unfold_reducible(meta_v(v), f2)?;
     let f2 = share_common(sym_v(v), f2)?;
     let prog2 = beta_rev_s(sym_v(v), &f2, &LArray::from_vec(get_app_rev_args(&prog)))?;
     Ok(Some(replace_prog_def_eq(v, goal, info, &prog2)?))

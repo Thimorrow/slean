@@ -509,6 +509,7 @@ pub fn simp_m_run_prime<R>(
 }
 
 /// `Sym.simp e methods config`: `e` simplified in a fresh `SimpM` run.
+#[lean_obj::lean_export("Lean.Meta.Sym.simp", lends = [1], boxed)]
 pub fn sym_simp(s: &mut SymM<'_>, e: Expr, methods: &Methods, config: Config) -> Res<SResult> {
     simp_m_run_prime(s, methods, config, |d| {
         crate::sym::simp::main::simp_impl(d, e)
@@ -543,12 +544,6 @@ pub fn entry_simp_m_run_prime(
     simp_m_run_prime(s, &methods, config, |d| {
         x.into_call(d, Vec::new()).map_err(Exception::from_obj)
     })
-}
-
-/// `Sym.simp e methods config`.
-#[lean_obj::lean_export("Lean.Meta.Sym.simp", boxed)]
-pub fn entry_sym_simp(s: &mut SymM<'_>, e: Expr, methods: Methods, config: Config) -> Res<SResult> {
-    sym_simp(s, e, &methods, config)
 }
 
 /// `withoutModifyingCache k` for a compiled `k`.

@@ -43,6 +43,9 @@ fn is_nat_add_succ_q(e: &Expr) -> Option<(Expr, Nat)> {
 }
 
 /// `isNatZero e` (private).
+#[lean_obj::lean_export(
+    "_private.Lean.Meta.Sym.Simp.Arith.0.Lean.Meta.Sym.Simp.isNatZero", lends = [0], boxed
+)]
 fn is_nat_zero(e: &Expr) -> bool {
     get_nat_value(e).is_some_and(|n| n.is_zero())
 }
@@ -120,6 +123,9 @@ names! {
 }
 
 /// `isRelation e` (private): `=`, `≤`, `<` or `∣`.
+#[lean_obj::lean_export(
+    "_private.Lean.Meta.Sym.Simp.Arith.0.Lean.Meta.Sym.Simp.isRelation", lends = [0], boxed
+)]
 pub fn is_relation(e: &Expr) -> bool {
     let (f, args) = spine(e);
     app_of(&f, &args, EQ.get(), 3).is_some()
@@ -172,6 +178,7 @@ pub fn post_relation(
 /// `simpArith d lhsOnly distrib e`: `e` normalized by `Arith.normalize?` (its atoms simplified
 /// with `simp`, side conditions proved with `d`); a normalized relation handed to `post` once
 /// (`postRelation`), a normalized term cached as a normal form.
+#[lean_obj::lean_export("Lean.Meta.Sym.Simp.simpArith", boxed)]
 pub fn simp_arith(
     d: &mut SimpM<'_>,
     disch: lean_obj::Obj,
@@ -233,27 +240,6 @@ pub mod lams {
     }
 }
 
-/// `simpArith d lhsOnly distrib e`.
-#[lean_obj::lean_export("Lean.Meta.Sym.Simp.simpArith", boxed)]
-pub fn entry_simp_arith(
-    d: &mut SimpM<'_>,
-    disch: lean_obj::Obj,
-    lhs_only: bool,
-    distrib: bool,
-    e: Expr,
-) -> Res<SResult> {
-    simp_arith(d, disch, lhs_only, distrib, e)
-}
-
-/// `isRelation e` (private).
-#[lean_obj::lean_export(
-    "_private.Lean.Meta.Sym.Simp.Arith.0.Lean.Meta.Sym.Simp.isRelation",
-    boxed
-)]
-pub fn entry_is_relation(e: Expr) -> bool {
-    is_relation(&e)
-}
-
 /// `cacheNormal e cd` (private).
 #[lean_obj::lean_export("_private.Lean.Meta.Sym.Simp.Arith.0.Lean.Meta.Sym.Simp.cacheNormal", boxed, red_arg(x0, x1, x4 borrowed, void), red_arg_boxed)]
 pub fn entry_cache_normal(d: &mut SimpM<'_>, e: Expr, cd: bool) -> Res<()> {
@@ -283,13 +269,4 @@ pub fn entry_is_nat_add_succ_q(e: Expr) -> lean_types::Option<lean_types::Prod<E
         Some((a, k)) => lean_types::Option::some(lean_types::Prod::new(a, k)),
         None => lean_types::Option::none(),
     }
-}
-
-/// `isNatZero e` (private).
-#[lean_obj::lean_export(
-    "_private.Lean.Meta.Sym.Simp.Arith.0.Lean.Meta.Sym.Simp.isNatZero",
-    boxed
-)]
-pub fn entry_is_nat_zero(e: Expr) -> bool {
-    is_nat_zero(&e)
 }

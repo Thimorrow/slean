@@ -10,7 +10,6 @@
 use crate::grind::handles::Res;
 use crate::m;
 use crate::meta::basic::MetaOps;
-use crate::sym::sym_m::entry_unfold_reducible as sym_unfold_reducible;
 use lean_obj::Nat;
 use lean_types::init::prelude::Name;
 use lean_types::lean::expr::{Expr, ExprView, FVarId, MVarId};
@@ -72,7 +71,7 @@ fn transform_target_with(
 
 /// `mvarId.unfoldReducible`.
 pub fn mvar_id_unfold_reducible(m: &mut MetaM<'_>, mvar_id: MVarId) -> Res<MVarId> {
-    transform_target_with(m, mvar_id, sym_unfold_reducible)
+    transform_target_with(m, mvar_id, crate::sym::sym_m::unfold_reducible)
 }
 
 /// `mvarId.betaReduce`.
@@ -163,7 +162,7 @@ pub fn mvar_id_clear_impl_details(m: &mut MetaM<'_>, mvar_id: MVarId) -> Res<MVa
 
 /// `foldProjs e` (`Sym.foldProjs`).
 pub fn fold_projs(m: &mut MetaM<'_>, e: Expr) -> Res<Expr> {
-    crate::sym::sym_m::entry_fold_projs(m, e)
+    crate::sym::sym_m::fold_projs(m, e)
 }
 
 /// `e.isAppOfArity n k`.

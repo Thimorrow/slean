@@ -134,14 +134,14 @@ pub fn eval_bv_decide(t: &mut GrindTacticM<'_>, stx: Syntax) -> Res<()> {
     with_temp_file(t, move |t, _handle, lrat_file| {
         let (g, cfg, types) = (g.clone(), cfg.clone(), types.clone());
         let r: Res<()> = (|| {
-            let ctx = crate::sym::bv_decide::tactic_context::entry_tactic_context_new(
+            let ctx = crate::sym::bv_decide::tactic_context::tactic_context_new(
                 crate::tactic_meta::grind_elab::runtime::term(t),
                 lrat_file,
                 cfg,
                 types,
             )?;
             lift_grind_m(t, move |gm| {
-                crate::sym::bv_decide::main::entry_bv_decide(gm, Target::grind_target(g), ctx)
+                crate::sym::bv_decide::main::bv_decide(gm, Target::grind_target(g), &ctx)
             })?;
             replace_main_goal(t, List::nil())
         })();
@@ -248,7 +248,7 @@ pub fn eval_bv_normalize(t: &mut GrindTacticM<'_>, stx: Syntax) -> Res<()> {
         });
         r.map(|_| s)
     })?;
-    let mvar_id = crate::sym::bv_decide::normalize::basic::entry_target_mvar_id(state.target());
+    let mvar_id = crate::sym::bv_decide::normalize::basic::target_mvar_id(state.target());
     if crate::tactic_meta::grind_elab::rewrite::is_assigned(t, &mvar_id) {
         replace_main_goal(t, List::nil())
     } else {

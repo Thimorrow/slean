@@ -31,7 +31,7 @@ pub fn reduce_proj_and_unfold_q(m: &mut MetaM<'_>, e: &Expr) -> MetaResult<Optio
     if is_same_expr(s, &s2) {
         Ok(Some(f))
     } else {
-        Ok(Some(crate::sym::sym_m::entry_unfold_reducible(m, f)?))
+        Ok(Some(crate::sym::sym_m::unfold_reducible(m, f)?))
     }
 }
 

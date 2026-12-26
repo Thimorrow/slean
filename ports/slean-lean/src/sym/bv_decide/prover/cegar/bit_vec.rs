@@ -143,6 +143,7 @@ pub fn get_assignment(d: &mut CegarM<'_>, aig_size: usize) -> Res<LArray<Prod<Bo
 /// `runSatSolver solver`: the solver run as a dedicated task, polled with a doubling sleep (up to
 /// 64 ms) that consumes the solver's time budget; stopped when the budget runs out, and with an
 /// interrupt when the elaboration is cancelled.
+#[lean_obj::lean_export("_private.Lean.Meta.Tactic.BVDecide.Prover.Cegar.BitVec.0.Lean.Meta.Tactic.BVDecide.runSatSolver", lends = [0], boxed, ret_repr = u8)]
 pub fn run_sat_solver(
     d: &mut CegarM<'_>,
     solver: &lean_types::lean::cadical::basic::Solver,
@@ -182,6 +183,7 @@ pub fn run_sat_solver(
 /// `Cegar.checkBitVec`: the abstraction bitblasted on top of the previous rounds' AIG, its new
 /// clauses added to the incremental solver, and the solver run: a counterexample's equations when
 /// satisfiable, the LRAT certificate (from the LRAT bitblaster) when not.
+#[lean_obj::lean_export("Lean.Meta.Tactic.BVDecide.Cegar.checkBitVec", boxed)]
 pub fn check_bit_vec(d: &mut CegarM<'_>) -> Res<Except<CexArray, LString>> {
     let bv = lean_name!("Meta.Tactic.bv");
     crate::core::rt::trace::with_trace_node(
@@ -408,21 +410,6 @@ pub fn entry_get_assignment(
         .to_u64()
         .expect("an AIG size that fits a machine word") as usize;
     get_assignment(d, n)
-}
-
-/// `runSatSolver solver`.
-#[lean_obj::lean_export("_private.Lean.Meta.Tactic.BVDecide.Prover.Cegar.BitVec.0.Lean.Meta.Tactic.BVDecide.runSatSolver", boxed, ret_repr = u8)]
-pub fn entry_run_sat_solver(
-    d: &mut CegarM<'_>,
-    solver: lean_types::lean::cadical::basic::Solver,
-) -> Res<lean_types::lean::cadical::basic::Status> {
-    run_sat_solver(d, &solver)
-}
-
-/// `Cegar.checkBitVec`.
-#[lean_obj::lean_export("Lean.Meta.Tactic.BVDecide.Cegar.checkBitVec", boxed)]
-pub fn entry_check_bit_vec(d: &mut CegarM<'_>) -> Res<Except<CexArray, LString>> {
-    check_bit_vec(d)
 }
 
 /// This module's closed constants (spec 016): compiled Rust, each computed once, on first
