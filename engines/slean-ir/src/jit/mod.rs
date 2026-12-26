@@ -1391,7 +1391,8 @@ fn define_in_place(
     ctx.compile(module.isa(), &mut Default::default())?;
     let code = ctx.compiled_code().expect("it was compiled");
     let least = code.buffer.min_alignment;
-    let place = places::of(code.code_buffer(), &code.bb_starts, least);
+    let returns: Vec<u32> = code.buffer.call_sites().map(|c| c.ret_addr).collect();
+    let place = places::of(code.code_buffer(), &code.bb_starts, &returns, least);
     // (nobody asks for one: at any multiple of what it needs)
     let place = place.unwrap_or(Place {
         align: least,
