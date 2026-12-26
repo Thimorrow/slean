@@ -6,7 +6,7 @@
 //! Safe code over lean-types handles; entries from export!.
 
 use crate::grind::goal_types::{
-    get_parents, get_root_enode, has_same_type, is_eq_false, is_eqv, set_enode,
+    get_parents, get_root_enode, has_same_type, is_eq_false, is_eqv, root_node, set_enode,
 };
 use crate::grind::handles::{Res, meta};
 use lean_obj::Nat;
@@ -203,10 +203,7 @@ pub fn solver_extension_has_term_at_root(
     e: &Expr,
 ) -> Res<bool> {
     let id = ext.id();
-    let terms = match crate::grind::egraph_store::root_solver_terms(g, e) {
-        Some((_, t)) => t,
-        None => get_root_enode(g, e)?.s_terms().clone(),
-    };
+    let terms = root_node(g, e, |eg, root| eg.solver_terms[root.0 as usize].clone())?;
     let mut t = &terms;
     loop {
         match t.view() {
