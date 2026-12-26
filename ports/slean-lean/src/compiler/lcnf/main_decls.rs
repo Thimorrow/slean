@@ -970,6 +970,7 @@ fn run_body(
             }
         }
     }
+    crate::compiler::lcnf::casts::compiles(declared.iter().cloned().collect());
     let declared = Rc::new(declared.into_iter().collect());
     let decls = crate::compiler::lcnf::basic::mark_rec_decls(
         Purity::Pure,
