@@ -2,6 +2,7 @@ import BigNumbers.Limbs
 import BigNumbers.Sums
 import BigNumbers.Shifts
 import BigNumbers.Signs
+import BigNumbers.Gcd
 
 /-!
 # Arithmetic on numbers of any length
@@ -15,6 +16,7 @@ functions and hold them to the code (`cargo xtask proof-check`, spec 003 FR35). 
 * `Sums`: sums and differences.
 * `Shifts`: shifts, a single bit, `&&&`, `|||`, `^^^`, and the order.
 * `Signs`: the runtime's natural numbers and integers.
+* `Gcd`: the greatest common divisor's twos.
 -/
 
 #print axioms BigNumbers.addMag_right
@@ -38,3 +40,5 @@ functions and hold them to the code (`cargo xtask proof-check`, spec 003 FR35). 
 #print axioms BigNumbers.intNeg_right
 #print axioms BigNumbers.intMul_right
 #print axioms BigNumbers.intCmp_right
+#print axioms BigNumbers.gcdMag_right
+#print axioms BigNumbers.gcd_twos

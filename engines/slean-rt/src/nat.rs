@@ -882,6 +882,10 @@ mod tests {
                     tell(op, nat(&a), nat(&b), nat(&f(&a, &b)));
                 }
             }
+            // (one of three with twos that the other hasn't)
+            let twos = |r: &mut Random, n: &Nat| shiftl(n, &Nat::small(r.below(3) * r.below(200)));
+            let (g, h) = (twos(r, &a), twos(r, &b));
+            tell("gcd", nat(&g), nat(&h), nat(&gcd(&g, &h)));
             let order = |o: Ordering| (o as i8 + 1).to_string();
             tell("cmp", nat(&a), nat(&b), order(cmp_mag(&mag(&a), &mag(&b))));
             for _ in 0..2 {
@@ -911,7 +915,7 @@ mod tests {
             tell("int cmp", int(&i), int(&j), order(int_cmp(&i, &j)));
         }
         let (theorems, said) = slean_test_env::tied("big-numbers", &trace);
-        assert!(theorems.len() >= 19, "{theorems:?}");
+        assert!(theorems.len() >= 23, "{theorems:?}");
         println!("{said}");
         assert!(said.ends_with("; 0 differ\n"), "{said}");
     }

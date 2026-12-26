@@ -53,6 +53,9 @@ def right (op a b r : String) : IO Bool := do
   | "bit" => do
     let (a, i, r) := (← limbs! a, ← nat! b, ← nat! r)
     return (bit 64 a i).toNat == r && ((value β a).testBit i).toNat == r
+  | "gcd" => do
+    let (a, b, r) := (← limbs! a, ← limbs! b, ← limbs! r)
+    return gcdMag 64 Nat.gcd a b == value β r && value β r == Nat.gcd (value β a) (value β b)
   | "cmp" => do
     let (a, b, r) := (← limbs! a, ← limbs! b, ← nat! r)
     return order (cmpMag a b) == r && order (compare (value β a) (value β b)) == r
