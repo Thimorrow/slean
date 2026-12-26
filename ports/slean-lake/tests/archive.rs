@@ -9,7 +9,7 @@ use archive::*;
 /// spec 031 FR18: an unpacked archive's shared libraries (versioned too), static libraries,
 /// object files (a module's too, whose name ends otherwise) and programs (of any system, whatever their names) are removed, and so
 /// is the trace by which slean would take the C of a module for its own; nothing else is (the text files Lake
-/// writes beside a library, its `.hash`, `.trace` and `.rsp`, included), a
+/// writes beside a library, its `.hash` and `.rsp`, included; its `.trace` stands under another name, where nothing that slean makes writes one), a
 /// symbolic link is removed without following it, and the marker records the URL.
 #[cfg(unix)]
 #[test]
@@ -38,7 +38,6 @@ fn unpacked_archives_lose_their_native_binaries() {
         "lib/lean/Foo/Bar.olean",
         "lib/lean/Foo.trace",
         "lib/lean/libFoo.so.hash",
-        "lib/lean/libFoo.so.trace",
         "lib/libfoo.so.rsp",
         "ir/Foo.o.hash",
         "ir/Foo.c.hash",
@@ -46,6 +45,10 @@ fn unpacked_archives_lose_their_native_binaries() {
     let own = "ir/Foo.c.trace";
     for f in native.iter().chain(kept.iter()).chain([&own]) {
         write(&dir.join(f));
+    }
+    let recorded = ["lib/lean/libFoo.so", "ir/Foo.c.o.export"];
+    for f in recorded {
+        write(&dir.join(format!("{f}.trace")));
     }
     // Programs: Linux's, macOS's (one architecture, two) and Windows'; not a script, nor an empty file.
     let programs: [(&str, &[u8]); 4] = [
@@ -78,6 +81,15 @@ fn unpacked_archives_lose_their_native_binaries() {
     }
     for f in kept.into_iter().chain(texts.map(|(f, _)| f)) {
         assert!(dir.join(f).exists(), "{f}");
+    }
+    for f in recorded {
+        let trace = dir.join(format!("{f}.trace"));
+        let at = record_of(&dir.join(f));
+        assert!(
+            !trace.exists() && std::fs::read(&at).unwrap() == b"x",
+            "{f}"
+        );
+        assert!(!is_native_binary(&at.to_string_lossy()));
     }
     assert!(std::fs::symlink_metadata(dir.join("lib/libsys.so")).is_err());
     assert!(outside.join("libsystem.so").exists());
