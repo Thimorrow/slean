@@ -2463,12 +2463,6 @@ pub fn install() {
     interp::set_evaluations(interp::Evaluations {
         evaluate: |f| slean_rt::second_stack::evaluate(f).is_some(),
         leave: slean_rt::second_stack::leave,
-        end_main: |says| {
-            if slean_rt::stack_overflow::runs_main() {
-                abi::print_error(says);
-                slean_rt::ending::process_exit(1)
-            }
-        },
     });
     let says = interp::deep_recursion();
     slean_rt::stack_overflow::on_deep_recursion(slean_ir::jit::users::has, &says);
@@ -2490,6 +2484,8 @@ pub fn install() {
         let stub = unsafe { interp::stub_of_compiled(o as Obj) };
         stub.map(|s| unsafe { lean_obj::ffi::from_raw::<LObj>(s as RawLean) })
     });
+    // spec 010 FR112: a thunk that a module's file has the value of may be a program's
+    slean_olean_abi::live::set_catch(interp::caught);
     // spec 003 FR27: `grind`'s goals, and a stub is code of Lean's to them
     lean_obj::states::set_stub_test(slean_ir::interp::is_stub_fn);
     slean_lean::grind::goal_fields::register_states();
@@ -2656,9 +2652,8 @@ pub unsafe extern "C-unwind" fn lean_eval_main(env: Obj, opts: Obj, args: Obj) -
         // `run_main(env, opts, args)` passes `name("main")` to `with_interpreter`.
         let n = cpp_name("main");
         let main = catch(|| Ok(asked_for(env, opts, intern(&Name::from_dotted("main")))));
-        let r = slean_rt::stack_overflow::running_main(|| {
-            main.and_then(|f| with_lean_env(env, opts, f, |i| i.catch(|| run_main(i, f, args))))
-        });
+        let r =
+            main.and_then(|f| with_lean_env(env, opts, f, |i| i.catch(|| run_main(i, f, args))));
         drop(n);
         match r {
             Ok(code) => code,

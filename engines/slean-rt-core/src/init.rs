@@ -443,8 +443,7 @@ pub fn lean_internal_set_max_memory(max: usize) {
 }
 
 /// `check_memory("interpreter")` (`src/runtime/memory.cpp` of Lean v4.36.0): past the limit it throws
-/// `memory_exception`, which nothing catches there: the release's libc++ reports it and aborts
-/// (`SIGABRT`).
+/// `memory_exception`, which is none of class `exception`: only Lean's shell takes it, on its thread.
 fn check_interpreter_memory() {
     if check_memory(1) {
         slean_base::panic::uncaught(

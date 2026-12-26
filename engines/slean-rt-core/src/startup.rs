@@ -662,7 +662,8 @@ unsafe fn shell(argc: c_int, argv: *mut *mut c_char) -> c_int {
         let run = move || {
             let ((argc, argv), opts) = job.into_inner();
             lean_inc(opts);
-            run_shell_main(argc, argv, opts)
+            let shell = || run_shell_main(argc, argv, opts);
+            slean_base::panic::in_shell(crate::ending::by_the_shell, shell)
         };
         let shell_rc = if !crate::init::main_uses_a_thread() {
             run()

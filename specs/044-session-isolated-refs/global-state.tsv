@@ -172,6 +172,7 @@ lean-types	init::tactics::ImpossibleConfigCfg::config_desc	DESC	static	immutable
 lean-types	init::tactics::ImpossibleConfigCfg::ind	IND	static	immutable	a link-section marker, entry or descriptor: a constant
 slean-base	panic	CATCHING	thread-local	thread	how many panic catches enclose this thread's running code
 slean-base	panic	SESSION_END	once	immutable	how a process that runs sessions ends only one of them (spec 044 FR10), registered before any session
+slean-base	panic	SHELL	thread-local	thread	what takes an error that nothing else took, on the thread that runs Lean's shell (spec 010 FR112): put back when the shell returns
 slean-base	panic	SINK	thread-local	thread	the buffer a test's panic report is captured in, on the test's thread
 slean-cadical	binding	CLASS	once	immutable	an external class, registered once: the same descriptor whatever ran before
 slean-cadical	open_win_temp_stream	SEQ	atomic	process	a counter naming temporary files, which only needs to be unique
@@ -2345,6 +2346,7 @@ slean-olean-abi	import::taken_in_maps	T	lock	immutable	spec 015 FR73: the names 
 slean-olean-abi	live	EMPTY_ARRAY_HOOK	once	immutable	registered once at start-up, before any session: the same whatever ran before
 slean-olean-abi	live	PACK_REF_HOOK	once	immutable	registered once, before any snapshot is saved: the same whatever ran before
 slean-olean-abi	live	CLOSURE_HOOK	once	immutable	registered once at start-up, before any session: the same whatever ran before
+slean-olean-abi	live	CATCH	once	immutable	registered once at start-up, before any session: the same whatever ran before
 slean-olean-abi	reader	PACK_PREBUILD_HOOK	once	immutable	registered once, before any snapshot is read: the same whatever ran before
 slean-olean-abi	reader	PACK_RESOLVE_HOOK	once	immutable	registered once, before any snapshot is read: the same whatever ran before
 slean-olean-abi	reader	DEP_VIEWS_BUILT	atomic	process	a statistic, read only for a log
@@ -2499,7 +2501,6 @@ slean-rt-core	object	ONCE_LOCK	lock	process	the lock of `ONCE_FREE`: the runtime
 slean-rt-core	object	ONCE_WAITERS	atomic	process	how many threads sleep there: the runtime's machinery
 slean-rt-core	object	PANIC_MESSAGES	atomic	process	panic messages on or off, set by a compiled program's own main (never in a session)
 slean-rt-core	object	RAISE_INCOMPLETE_CASE	once	immutable	registered once at start-up, before any session: the same whatever ran before
-slean-rt-core	object	SHELL_CATCHES	atomic	immutable	set once when the process sets up Lean's shell (set_up_shell)
 slean-rt-core	object	TAKEN	thread-local	thread	the references this thread took the value out of (spec 010 FR61: `modify`'s take), each removed by the put that follows on the same thread: the addresses of cells the call in progress holds, no Lean object kept
 slean-rt-core	object	THREAD	thread-local	thread	this thread's number in the locks of once cells (spec 010 FR109): given once
 slean-rt-core	object::frame_line	OWN	lock	process	what the C library says of addresses in slean's own file, which stays loaded: the same whoever asks (spec 010 FR82)
@@ -2573,7 +2574,6 @@ slean-rt-core	stop	HERE	thread-local	thread	the session bound to this thread, as
 slean-rt-core	stack_overflow	BEFORE_MAIN	static	immutable	a function that the system calls before `main`: it installs the handler of a stack overflow (spec 010 FR93)
 slean-rt-core	stack_overflow	STACK	thread-local	thread	where the stack is that this thread runs on, for the handler of its overflow (spec 010 FR65; spec 015 FR90: the second one while an evaluation runs on it)
 slean-rt-core	stack_overflow	DEEP_RECURSION	once	immutable	what Lean's interpreter says of a deep recursion, and how the handler asks which code that would interpret (spec 010 FR103): set as the process starts
-slean-rt-core	stack_overflow	MAIN	thread-local	thread	whether this thread runs a program's `main` for `lean --run` (spec 010 FR103): a flag, put back when it returns
 slean-rt-core	second_stack::switching::reservations_count	COUNT	once	immutable	whether the system counts memory that is only reserved, asked once
 slean-rt-core	second_stack::switching	FREE	thread-local	thread	the second stacks this thread has and uses for no evaluation now (spec 015 FR90): memory, no value
 slean-rt-core	second_stack::switching	INNERMOST	thread-local	thread	the evaluation running on this thread (spec 015 FR90): where on its first stack it began
