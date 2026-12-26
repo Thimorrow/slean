@@ -592,6 +592,8 @@ const ASKED_FOR: &[(&str, &str)] = &[
     // alone ends (spec 040 FR125).
     ("mutant-fuzz", ".lean: stack overflow: "),
     ("mutant-fuzz", ".lean: INTERNAL PANIC: "),
+    // (a `sorry` for the proof that a place is in an array: the code reads behind it)
+    ("mutant-fuzz", ".lean: ended by a signal: "),
     (
         "mutant-fuzz",
         ".lean: a check of slean's own failed: libc++abi: ",
@@ -2827,8 +2829,14 @@ mod tests {
             crashes("mutant-fuzz --slean {lean}", &format!("{at}: {how}: x\n")).len()
         };
         let abi = "a check of slean's own failed: libc++abi";
-        let ends = ["stack overflow", "INTERNAL PANIC", abi, "Rust panic"];
-        assert_eq!(ends.map(of), [0, 0, 0, 1]);
+        let ends = [
+            "stack overflow",
+            "INTERNAL PANIC",
+            abi,
+            "ended by a signal",
+            "Rust panic",
+        ];
+        assert_eq!(ends.map(of), [0, 0, 0, 0, 1]);
         let found = Found {
             right: false,
             said: "1 process(es) crashed".into(),
