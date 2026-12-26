@@ -102,6 +102,9 @@ struct Spec {
     places: RefCell<FxHashMap<Name, Option<Rc<PlacesOf>>>>,
 }
 
+/// `compiler.maxRecSpecialize`, if nobody sets it.
+const DEFAULT_ROUNDS: usize = 64;
+
 /// How often each place is there.
 type PlacesOf = FxHashMap<ExprKey, usize>;
 
@@ -592,7 +595,7 @@ impl Spec {
         let entry = entry_for(m, key, first, is_a_copy, &decls, done, &of_call)?;
         cache_spec(m.inner_mut(), entry, name);
         let spec_decl = made?;
-        if let Some(w) = crate::compiler::lcnf::arena::steps::WRITER.get() {
+        if let Some(w) = crate::compiler::lcnf::arena::steps::writer() {
             w.copy_of(spec_decl.to_signature().name(), &decl);
         }
         if tracing(m, &c_step) {
@@ -835,9 +838,13 @@ impl Spec {
         let mut round: usize = 0;
         loop {
             let targets = std::mem::take(&mut self.working_decls);
-            let limit = crate::compiler::lcnf::simp::config_options(m)
-                .max_rec_specialize()
-                .clone();
+            let limit = match self.own_only {
+                // (a question that Lean doesn't ask: the file's limit isn't for it)
+                true => lean_obj::Nat::small(DEFAULT_ROUNDS),
+                false => crate::compiler::lcnf::simp::config_options(m)
+                    .max_rec_specialize()
+                    .clone(),
+            };
             if targets.is_empty() {
                 if tracing(m, &c_step) {
                     let msg = crate::m!("Termination after ", round, " rounds");

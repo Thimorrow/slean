@@ -568,7 +568,7 @@ fn run_pass_manager_part(
     let given: HashSet<Name> = decls.iter().map(decl_name).collect();
     let declared = Rc::clone(declared);
     profileit_compiler(m, profiler_name, move |m| {
-        use crate::compiler::lcnf::arena::steps::WRITER;
+        use crate::compiler::lcnf::arena::steps::writer;
         use crate::core::rt::core_m::CoreOps as _;
         use lean_obj::Value as _;
         use lean_types::lean::compiler::lcnf::pass_manager::PassApi as _;
@@ -592,7 +592,7 @@ fn run_pass_manager_part(
                 )
             });
             let dumped = [phase, pass.phase_out()].map(to_purity) == [Purity::Pure; 2]
-                && WRITER.get().is_some_and(|w| w.begin(&state))
+                && writer().is_some_and(|w| w.begin(&state))
                 && pass_text.as_ref().is_some_and(|p| p.as_str() != "simp");
             let given_to_it = dumped.then(|| state.clone());
             let ds = crate::core::rt::trace::with_trace_node(
@@ -628,7 +628,7 @@ fn run_pass_manager_part(
             )?;
             pu = to_purity(pass.phase_out());
             state = ds;
-            if let (Some(before), Some(pass), Some(w)) = (given_to_it, pass_text, WRITER.get()) {
+            if let (Some(before), Some(pass), Some(w)) = (given_to_it, pass_text, writer()) {
                 w.end(m, pass.as_str(), phase, &before, &state);
             }
             // (before a pass keeps them for the functions that are compiled later)
