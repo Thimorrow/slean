@@ -589,8 +589,8 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         };
         let ports = crate::lean_export::ported(&repo_root())?;
         let slean = Slean::with_env(&bin, env)?;
-        let mut opts = library_calls(&a, "Init,Std,Lean", ["hand Nat", "close Nat"], 100);
-        // (the list is that of all three)
+        let mut opts = library_calls(&a, "Init,Std,Lean,Lake", ["hand Nat", "close Nat"], 100);
+        // (the list is that of all four)
         opts.whole &= a.files.is_empty();
         println!(
             "{}",
