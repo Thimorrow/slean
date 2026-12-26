@@ -2153,7 +2153,10 @@ impl Jit {
         right: &mut FxMap<Name, bool>,
     ) -> Option<(Decl, crate::code::FxSet<VarId>)> {
         let callee = &|f: &Name| self.defined.get(&intern(f)).and_then(|_| callee(f));
-        let new = Arc::new(inline::with_callees(was.decl(), callee)?);
+        let on_words = |f: &Name| {
+            c_fn(&*self.env, f).is_some_and(|f| f.on_numbers() && ops::has_machine_code(f))
+        };
+        let new = Arc::new(inline::with_callees(was.decl(), callee, &on_words)?);
         let name = was.decl().name();
         let sigs = |f: &Name| self.called(f);
         if let Some(log) = slean_base::log("ir-inline") {
