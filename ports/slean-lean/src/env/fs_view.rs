@@ -431,10 +431,18 @@ impl slean_pack::held::View for Import {
 
 /// What the file at `path` is (`slean_pack::held::is`), as that import sees it: a module of a package's pack has none.
 pub fn is(path: &Path) -> Is {
-    match exists(path).then(|| pack(path)) {
-        None => Is::None,
-        Some(Ok(pack)) => Is::of(pack.bytes()),
+    if !exists(path) {
+        return Is::None;
+    }
+    let by_its_header = || slean_pack::held::is(&resolve_path(path));
+    // (No pack is opened that has no pack's header. A file by another name than a pack's is hardly ever one: an import from
+    // Lean's own files asks this of every module's `.ir`.)
+    if !slean_base::part::Part::Slean.is(path) && by_its_header() == Is::None {
+        return Is::None;
+    }
+    match pack(path) {
+        Ok(pack) => Is::of(pack.bytes()),
         // (no pack, another slean's or a damaged one: its header says which)
-        Some(Err(_)) => slean_pack::held::is(&resolve_path(path)),
+        Err(_) => by_its_header(),
     }
 }
