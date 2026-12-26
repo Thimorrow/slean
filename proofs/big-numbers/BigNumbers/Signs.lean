@@ -1,0 +1,152 @@
+import BigNumbers.Sums
+import BigNumbers.Shifts
+
+/-!
+# The runtime's numbers
+
+Natural numbers and integers as the runtime computes with them, on the limbs that their objects have: a small number comes as one limb, or as none
+for 0 (`mag`, `signed_mag`). An integer is a sign and a magnitude. Two integers that fit 128 bits are computed there (`proofs/wide-ints`); this is
+about all others, and holds for those, too.
+
+A result of more than 32 limbs stays in its object as it was written, so none may have a zero above, by which two objects would be one number and not
+equal: `addMag_normal` and `shlMag_normal` say so of sums and shifts to the left, `Normal` in the other theorems, and a product ends in `norm`.
+
+| here | in the code | as read |
+|---|---|---|
+| `Held` | `engines/slean-rt/src/nat.rs` `mag` | `37a96891` |
+| `addMag` | `engines/slean-rt/src/nat.rs` `big_add` | `a0e10dc5` |
+| `addMag`: with 1 | `engines/slean-rt/src/nat.rs` `big_succ` | `dba3105c` |
+| `natSub` | `engines/slean-rt/src/nat.rs` `big_sub` | `6ac69b09` |
+| `andMag` | `engines/slean-rt/src/nat.rs` `big_land` | `dc263f04` |
+| `orMag` | `engines/slean-rt/src/nat.rs` `big_lor` | `bc0ef282` |
+| `xorMag` | `engines/slean-rt/src/nat.rs` `big_xor` | `ab8e8fd9` |
+| `shlMag` | `engines/slean-rt/src/nat.rs` `shiftl` | `94e4ae03` |
+| `shrMag` | `engines/slean-rt/src/nat.rs` `big_shiftr` | `552d7342` |
+| `Held`, with a sign | `engines/slean-rt/src/nat.rs` `signed_mag` | `b31909b3` |
+| `intNeg_right` | `engines/slean-rt/src/nat.rs` `int_big_neg` | `53bf77f2` |
+| `intSum` | `engines/slean-rt/src/nat.rs` `int_sum` | `1cef66ca` |
+| `intSum` | `engines/slean-rt/src/nat.rs` `int_big_add` | `a21609de` |
+| `intSum` | `engines/slean-rt/src/nat.rs` `int_big_sub` | `a80b5694` |
+| `intMul_right` | `engines/slean-rt/src/nat.rs` `int_big_mul` | `ab63b319` |
+| `intCmp`: not above | `engines/slean-rt/src/nat.rs` `int_big_le` | `b925ed73` |
+| `intCmp`: below | `engines/slean-rt/src/nat.rs` `int_big_lt` | `474730d6` |
+| the same signs and limbs | `engines/slean-rt/src/nat.rs` `int_big_eq` | `c0690fcc` |
+| `intCmp` | `engines/slean-rt/src/nat.rs` `int_cmp` | `b81c22ce` |
+-/
+
+namespace BigNumbers
+
+/-- The integer with a sign and a magnitude. `Int::from_parts` leaves the sign of 0 out, and so does this. -/
+def toInt (β : Nat) (n : Bool × List Nat) : Int := if n.1 then -(value β n.2 : Int) else value β n.2
+
+/-- What a big number's object holds, and what `signed_mag` gives of a small one. -/
+def Held (β : Nat) (xs : List Nat) : Prop := Limbs β xs ∧ Normal xs
+
+/-- `int_sum`: `a + b`, or `a - b` where `minus` says so. -/
+def intSum (β : Nat) (a b : Bool × List Nat) (minus : Bool) : Bool × List Nat :=
+  let t := b.1 != minus
+  if a.1 = t then (a.1, addMag β a.2 b.2) else
+  match cmpMag a.2 b.2 with
+  | .lt => (t, subMag β b.2 a.2)
+  | _ => (a.1, subMag β a.2 b.2)
+
+/-- A number that isn't below another one, both without zeros above, has as many limbs or more. -/
+theorem length_le {β : Nat} (hβ : 0 < β) {a b : List Nat} (ha : Held β a) (hb : Held β b) (h : value β b ≤ value β a) : b.length ≤ a.length := by
+  apply Nat.le_of_not_lt
+  intro l
+  have h1 := value_lt ha.1
+  have h2 := hb.2.le_value (β := β) (by intro e; simp [e] at l)
+  have h3 : β ^ a.length ≤ β ^ (b.length - 1) := Nat.pow_le_pow_right hβ (by omega)
+  omega
+
+/-- `big_sub`: 0 where the second number is the larger one. -/
+def natSub (β : Nat) (a b : List Nat) : List Nat :=
+  match cmpMag a b with
+  | .lt => []
+  | _ => subMag β a b
+
+/-- **`big_sub` is Lean's difference** of natural numbers. -/
+theorem natSub_right {β : Nat} (hβ : 1 < β) {a b : List Nat} (ha : Held β a) (hb : Held β b) :
+    value β (natSub β a b) = value β a - value β b ∧ Held β (natSub β a b) := by
+  have h0 : 0 < β := by omega
+  have order := cmpMag_right h0 ha.1 hb.1 ha.2 hb.2
+  have less (h : value β b ≤ value β a) := subMag_right hβ (length_le h0 ha hb h) h ha.1 hb.1
+  simp only [natSub, order]
+  rcases Nat.lt_trichotomy (value β a) (value β b) with l | e | g
+  · rw [Nat.compare_eq_lt.2 l]
+    exact ⟨by simp only [value]; omega, .nil, by simp [Normal]⟩
+  · rw [Nat.compare_eq_eq.2 e]
+    exact less (by omega)
+  · rw [Nat.compare_eq_gt.2 g]
+    exact less (by omega)
+
+/-- **`int_sum` is the sum, and the difference.** -/
+theorem intSum_right {β : Nat} (hβ : 1 < β) {a b : Bool × List Nat} (ha : Held β a.2) (hb : Held β b.2) (minus : Bool) :
+    toInt β (intSum β a b minus) = if minus then toInt β a - toInt β b else toInt β a + toInt β b := by
+  obtain ⟨s, x⟩ := a
+  obtain ⟨t, y⟩ := b
+  have h0 : 0 < β := by omega
+  simp only [intSum] at *
+  have sum := (addMag_right hβ ha.1 hb.1).1
+  have order := cmpMag_right h0 ha.1 hb.1 ha.2 hb.2
+  have less (h : value β y ≤ value β x) := (subMag_right hβ (length_le h0 ha hb h) h ha.1 hb.1).1
+  have more (h : value β x ≤ value β y) := (subMag_right hβ (length_le h0 hb ha h) h hb.1 ha.1).1
+  generalize addMag β x y = p at *
+  generalize subMag β x y = q at *
+  generalize subMag β y x = r at *
+  rw [order]
+  rcases Nat.lt_trichotomy (value β x) (value β y) with l | e | g
+  · rw [Nat.compare_eq_lt.2 l]
+    have more := more (by omega)
+    cases s <;> cases t <;> cases minus <;> simp [toInt, sum, more] <;> omega
+  · rw [Nat.compare_eq_eq.2 e]
+    have less := less (by omega)
+    cases s <;> cases t <;> cases minus <;> simp [toInt, sum, less] <;> omega
+  · rw [Nat.compare_eq_gt.2 g]
+    have less := less (by omega)
+    cases s <;> cases t <;> cases minus <;> simp [toInt, sum, less] <;> omega
+
+/-- **`int_big_neg`:** the other sign. -/
+theorem intNeg_right (β : Nat) (s : Bool) (x : List Nat) : toInt β (!s, x) = -toInt β (s, x) := by
+  cases s <;> simp [toInt]
+
+/-- **The sign of `int_big_mul`,** for a magnitude that is the product of the magnitudes. -/
+theorem intMul_right {β : Nat} {a b : Bool × List Nat} {p : List Nat} (h : value β p = value β a.2 * value β b.2) :
+    toInt β (a.1 != b.1, p) = toInt β a * toInt β b := by
+  obtain ⟨s, x⟩ := a
+  obtain ⟨t, y⟩ := b
+  cases s <;> cases t <;> simp [toInt, h, Int.neg_mul, Int.mul_neg]
+
+/-- `int_cmp`. -/
+def intCmp (a b : Bool × List Nat) : Ordering :=
+  match a.1, b.1 with
+  | false, false => cmpMag a.2 b.2
+  | true, true => cmpMag b.2 a.2
+  | true, false => .lt
+  | false, true => .gt
+
+/-- **`int_cmp` is the order,** where 0 has no sign (which `Int::from_parts` sees to). -/
+theorem intCmp_right {β : Nat} (hβ : 0 < β) {a b : Bool × List Nat} (ha : Held β a.2) (hb : Held β b.2)
+    (za : a.1 = true → value β a.2 ≠ 0) (zb : b.1 = true → value β b.2 ≠ 0) : intCmp a b = compare (toInt β a) (toInt β b) := by
+  obtain ⟨s, x⟩ := a
+  obtain ⟨t, y⟩ := b
+  have cast (m n : Nat) : compare (m : Int) (n : Int) = compare m n := by
+    rcases Nat.lt_trichotomy m n with l | e | g
+    · rw [Nat.compare_eq_lt.2 l, Int.compare_eq_lt.2 (by omega)]
+    · subst e; simp
+    · rw [Nat.compare_eq_gt.2 g, Int.compare_eq_gt.2 (by omega)]
+  have flip (m n : Nat) : compare (-(m : Int)) (-(n : Int)) = compare n m := by
+    rcases Nat.lt_trichotomy m n with l | e | g
+    · rw [Nat.compare_eq_gt.2 l, Int.compare_eq_gt.2 (by omega)]
+    · subst e; simp
+    · rw [Nat.compare_eq_lt.2 g, Int.compare_eq_lt.2 (by omega)]
+  simp only at *
+  cases s <;> cases t <;> simp only [intCmp, toInt, Bool.false_eq_true, ite_true, ite_false]
+  · rw [cmpMag_right hβ ha.1 hb.1 ha.2 hb.2, cast]
+  · have := zb rfl
+    exact (Int.compare_eq_gt.2 (by omega)).symm
+  · have := za rfl
+    exact (Int.compare_eq_lt.2 (by omega)).symm
+  · rw [cmpMag_right hβ hb.1 ha.1 hb.2 ha.2, flip]
+
+end BigNumbers

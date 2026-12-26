@@ -374,6 +374,12 @@ struct MpzObject {
     digits: *mut u64,
 }
 
+#[cold]
+#[inline(never)]
+fn not_a_number(o: &Obj) -> ! {
+    panic!("a number is asked for, and this is none: {o:?}")
+}
+
 impl Nat {
     /// The little-endian 64-bit limbs of a big number (no leading zeros); `None` for a small
     /// (boxed) one.
@@ -387,7 +393,9 @@ impl Nat {
         // which `&self` keeps alive.
         unsafe {
             let p = o.as_raw();
-            assert!(lean_is_mpz(p), "Nat: not a number: {o:?}");
+            if !lean_is_mpz(p) {
+                not_a_number(o);
+            }
             let m = p as *const MpzObject;
             Some(std::slice::from_raw_parts(
                 (*m).digits,
@@ -405,6 +413,15 @@ impl Nat {
     /// module's file, so that `ShareCommon.shareCommon'` never takes it for one that was worked out, as in Lean.
     pub fn imported(limbs: &[u64]) -> Nat {
         Nat::of_limbs(limbs, alloc_imported_mpz)
+    }
+
+    /// The number of at most `n` limbs that `write` puts, little-endian, into the room it's given, which has only zeros, and of which it says how many
+    /// limbs it takes (the last one not 0).
+    #[inline]
+    pub fn written(n: usize, write: impl FnOnce(&mut [u64]) -> usize) -> Nat {
+        Nat::from_obj(written(false, n, write, |_, m| {
+            Nat::from_limbs(m).into_obj()
+        }))
     }
 
     fn of_limbs(limbs: &[u64], alloc: fn(bool, &[u64]) -> Obj) -> Nat {
@@ -449,6 +466,47 @@ impl Nat {
         unsafe { slean_rt::nat::mark_mpz_imported(n.as_obj().as_raw()) };
         n
     }
+}
+
+/// [`Nat::written`] and [`Int::written`]: a long number is computed where it stays, in its object; a short one, or one that takes less than three
+/// quarters of its room, gets an object of its own length from `of`.
+#[inline]
+fn written(
+    neg: bool,
+    n: usize,
+    write: impl FnOnce(&mut [u64]) -> usize,
+    of: impl FnOnce(bool, &[u64]) -> Obj,
+) -> Obj {
+    const SHORT: usize = 32;
+    let (mut few, mut more);
+    let room: &mut [u64] = match n {
+        0..=4 => {
+            few = [0; 4];
+            &mut few[..n]
+        }
+        5..=SHORT => {
+            more = [0; SHORT];
+            &mut more[..n]
+        }
+        _ => return written_there(neg, n, write, of),
+    };
+    let k = write(room);
+    of(neg, &room[..k])
+}
+
+fn written_there(
+    neg: bool,
+    n: usize,
+    write: impl FnOnce(&mut [u64]) -> usize,
+    of: impl FnOnce(bool, &[u64]) -> Obj,
+) -> Obj {
+    let mut room = slean_rt::nat::Room::new(n);
+    let k = write(room.limbs());
+    if k < n / 4 * 3 {
+        return of(neg, &room.limbs()[..k]);
+    }
+    // SAFETY: a new object, owned.
+    unsafe { Obj::from_raw(room.number(neg, k)) }
 }
 
 /// A heap MPZ object for nonzero trimmed limbs `mag`, negative when `neg`.
@@ -514,7 +572,9 @@ impl Int {
         // long as the object; the sign is the size's.
         unsafe {
             let p = o.as_raw();
-            assert!(lean_is_mpz(p), "Int: not a number: {o:?}");
+            if !lean_is_mpz(p) {
+                not_a_number(o);
+            }
             let m = p as *const MpzObject;
             let size = (*m).size;
             Some((
@@ -528,6 +588,14 @@ impl Int {
     /// without a sign (as the runtime's `int_of_limbs`).
     pub fn from_parts(neg: bool, mag: &[u64]) -> Int {
         Int::of_parts(neg, mag, alloc_mpz)
+    }
+
+    /// The integer with this sign and the magnitude that `write` puts into its room ([`Nat::written`]).
+    #[inline]
+    pub fn written(neg: bool, n: usize, write: impl FnOnce(&mut [u64]) -> usize) -> Int {
+        Int::from_obj(written(neg, n, write, |neg, m| {
+            Int::from_parts(neg, m).into_obj()
+        }))
     }
 
     /// [`Int::from_parts`] of an integer that an import makes ([`Nat::imported`]).

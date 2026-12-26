@@ -46,11 +46,17 @@ pub fn cmp_mag(a: &[u64], b: &[u64]) -> Ord {
     Ord::Equal
 }
 
-pub fn add_mag(a: &[u64], b: &[u64]) -> Vec<u64> {
-    let mut r = vec![0u64; a.len().max(b.len()) + 1];
-    let n = add_mag_into(a, b, &mut r);
+/// A number of at most `n` limbs that `f` writes into the room it's given, which has only zeros, and of which it says how many limbs it takes:
+/// each function here is one that writes into room that its caller has, and what gives a `Vec` takes the room for it once.
+fn made(n: usize, f: impl FnOnce(&mut [u64]) -> usize) -> Vec<u64> {
+    let mut r = vec![0; n];
+    let n = f(&mut r);
     r.truncate(n);
     r
+}
+
+pub fn add_mag(a: &[u64], b: &[u64]) -> Vec<u64> {
+    made(a.len().max(b.len()) + 1, |r| add_mag_into(a, b, r))
 }
 
 /// [`add_mag`] into `out` (at least `max(a, b) + 1` limbs): the result's length.
@@ -66,10 +72,7 @@ pub fn add_mag_into(a: &[u64], b: &[u64], out: &mut [u64]) -> usize {
 
 /// `a - b`, requires `a >= b`.
 pub fn sub_mag(a: &[u64], b: &[u64]) -> Vec<u64> {
-    let mut r = vec![0u64; a.len()];
-    let n = sub_mag_into(a, b, &mut r);
-    r.truncate(n);
-    r
+    made(a.len(), |r| sub_mag_into(a, b, r))
 }
 
 /// [`sub_mag`] into `out` (at least `a.len()` limbs), `a >= b`: the result's length, without
@@ -80,68 +83,114 @@ pub fn sub_mag_into(a: &[u64], b: &[u64], out: &mut [u64]) -> usize {
     norm(out).len()
 }
 
+/// So many limbs a turn of the loops below takes: what goes from one limb to the next stays in the processor's flag within a turn, and has to be
+/// kept for the next one.
+const TURN: usize = 16;
+
+/// `r[i] = step(a[i], b[i], what came from below)` for slices of one length, from the lowest limb up: what goes above the last one. `step` is
+/// `u64::carrying_add` or `u64::borrowing_sub`.
+#[inline(always)]
+fn row(r: &mut [u64], a: &[u64], b: &[u64], step: impl Fn(u64, u64, bool) -> (u64, bool)) -> bool {
+    let k = r.len() % TURN;
+    let ((r_low, r), (a_low, a), (b_low, b)) = (r.split_at_mut(k), a.split_at(k), b.split_at(k));
+    let mut above = false;
+    for ((r, &a), &b) in r_low.iter_mut().zip(a_low).zip(b_low) {
+        (*r, above) = step(a, b, above);
+    }
+    let turns = r.as_chunks_mut::<TURN>().0.iter_mut();
+    for ((r, a), b) in turns
+        .zip(a.as_chunks::<TURN>().0)
+        .zip(b.as_chunks::<TURN>().0)
+    {
+        for i in 0..TURN {
+            (r[i], above) = step(a[i], b[i], above);
+        }
+    }
+    above
+}
+
+/// [`row`] for an `r` that is `a` itself.
+#[inline(always)]
+fn row_to(r: &mut [u64], b: &[u64], step: impl Fn(u64, u64, bool) -> (u64, bool)) -> bool {
+    let k = r.len() % TURN;
+    let ((r_low, r), (b_low, b)) = (r.split_at_mut(k), b.split_at(k));
+    let mut above = false;
+    for (r, &b) in r_low.iter_mut().zip(b_low) {
+        (*r, above) = step(*r, b, above);
+    }
+    let turns = r.as_chunks_mut::<TURN>().0.iter_mut();
+    for (r, b) in turns.zip(b.as_chunks::<TURN>().0) {
+        for i in 0..TURN {
+            (r[i], above) = step(r[i], b[i], above);
+        }
+    }
+    above
+}
+
+/// `r = step(a, 1)` where `above` says so, and on for as long as something goes above; the limbs past that are those of `a`. What goes above the last
+/// one. `step` is `u64::overflowing_add` or `u64::overflowing_sub`.
+#[inline(always)]
+fn row_up(
+    r: &mut [u64],
+    a: &[u64],
+    mut above: bool,
+    step: impl Fn(u64, u64) -> (u64, bool),
+) -> bool {
+    let mut n = 0;
+    while above && n < a.len() {
+        (r[n], above) = step(a[n], 1);
+        n += 1;
+    }
+    if n < a.len() {
+        r[n..].copy_from_slice(&a[n..]);
+    }
+    above
+}
+
+/// [`row_up`] for an `r` that is `a` itself.
+#[inline(always)]
+fn row_up_to(r: &mut [u64], mut above: bool, step: impl Fn(u64, u64) -> (u64, bool)) -> bool {
+    for r in r {
+        if !above {
+            break;
+        }
+        (*r, above) = step(*r, 1);
+    }
+    above
+}
+
 /// `r = a + b` of the length of `r`, that of `a`, for a `b` no longer: the carry out of it.
 #[inline(always)]
 fn sum(r: &mut [u64], a: &[u64], b: &[u64]) -> bool {
-    let (r_low, r_high) = r.split_at_mut(b.len());
-    let (a_low, a_high) = a.split_at(b.len());
-    let mut carry = false;
-    for ((r, &a), &b) in r_low.iter_mut().zip(a_low).zip(b) {
-        (*r, carry) = a.carrying_add(b, carry);
-    }
-    for (r, &a) in r_high.iter_mut().zip(a_high) {
-        (*r, carry) = a.overflowing_add(u64::from(carry));
-    }
-    carry
+    let (r, r_high) = r.split_at_mut(b.len());
+    let (a, a_high) = a.split_at(b.len());
+    let carry = row(r, a, b, u64::carrying_add);
+    row_up(r_high, a_high, carry, u64::overflowing_add)
 }
 
 /// `r += a`, for an `r` at least as long as `a`: the carry out of it.
 #[inline(always)]
 fn add_to(r: &mut [u64], a: &[u64]) -> bool {
-    let (low, high) = r.split_at_mut(a.len());
-    let mut carry = false;
-    for (r, &a) in low.iter_mut().zip(a) {
-        (*r, carry) = r.carrying_add(a, carry);
-    }
-    for r in high {
-        if !carry {
-            break;
-        }
-        (*r, carry) = r.overflowing_add(1);
-    }
-    carry
+    let (r, high) = r.split_at_mut(a.len());
+    let carry = row_to(r, a, u64::carrying_add);
+    row_up_to(high, carry, u64::overflowing_add)
 }
 
 /// `r -= a`, for an `r` at least as long as `a`: the borrow out of it.
 #[inline(always)]
 fn sub_from(r: &mut [u64], a: &[u64]) -> bool {
-    let (low, high) = r.split_at_mut(a.len());
-    let mut borrow = false;
-    for (r, &a) in low.iter_mut().zip(a) {
-        (*r, borrow) = r.borrowing_sub(a, borrow);
-    }
-    for r in high {
-        if !borrow {
-            break;
-        }
-        (*r, borrow) = r.overflowing_sub(1);
-    }
-    borrow
+    let (r, high) = r.split_at_mut(a.len());
+    let borrow = row_to(r, a, u64::borrowing_sub);
+    row_up_to(high, borrow, u64::overflowing_sub)
 }
 
 /// `r = a - b` of the length of `r`, that of `a`, for a `b` no longer: the borrow out of it.
 #[inline(always)]
 fn difference(r: &mut [u64], a: &[u64], b: &[u64]) -> bool {
-    let (r_low, r_high) = r.split_at_mut(b.len());
-    let (a_low, a_high) = a.split_at(b.len());
-    let mut borrow = false;
-    for ((r, &a), &b) in r_low.iter_mut().zip(a_low).zip(b) {
-        (*r, borrow) = a.borrowing_sub(b, borrow);
-    }
-    for (r, &a) in r_high.iter_mut().zip(a_high) {
-        (*r, borrow) = a.overflowing_sub(u64::from(borrow));
-    }
-    borrow
+    let (r, r_high) = r.split_at_mut(b.len());
+    let (a, a_high) = a.split_at(b.len());
+    let borrow = row(r, a, b, u64::borrowing_sub);
+    row_up(r_high, a_high, borrow, u64::overflowing_sub)
 }
 
 /// `r = -r`, modulo a power of `β`.
@@ -338,85 +387,120 @@ fn divrem_school(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
 
 /// `r = a·2^k` for `k < 64` and an `r` as long as `a`: the bits that go above it.
 fn shl_into(r: &mut [u64], a: &[u64], k: u32) -> u64 {
+    let (Some((&first, high)), Some(&last)) = (a.split_first(), a.last()) else {
+        return 0;
+    };
     if k == 0 {
         r.copy_from_slice(a);
         return 0;
     }
-    let mut above = 0;
-    for (r, &x) in r.iter_mut().zip(a) {
-        (*r, above) = (x << k | above, x >> (64 - k));
+    r[0] = first << k;
+    for ((r, &x), &below) in r[1..].iter_mut().zip(high).zip(a) {
+        *r = x << k | below >> (64 - k);
     }
-    above
+    last >> (64 - k)
+}
+
+/// `r = ⌊a / 2^k⌋` for `k < 64` and an `r` as long as `a`.
+fn shr_into(r: &mut [u64], a: &[u64], k: u32) {
+    let Some((&last, low)) = a.split_last() else {
+        return;
+    };
+    if k == 0 {
+        return r.copy_from_slice(a);
+    }
+    for ((r, &x), &above) in r.iter_mut().zip(low).zip(&a[1..]) {
+        *r = x >> k | above << (64 - k);
+    }
+    r[low.len()] = last >> k;
 }
 
 /// `a · 2^k`.
 pub fn shl_mag(a: &[u64], k: usize) -> Vec<u64> {
+    made(shl_room(a, k), |r| shl_mag_into(a, k, r))
+}
+
+/// The most limbs that [`shl_mag`] can have.
+pub fn shl_room(a: &[u64], k: usize) -> usize {
     if a.is_empty() {
-        return Vec::new();
-    }
-    let (w, b) = (k / 64, (k % 64) as u32);
-    let mut r = vec![0u64; w];
-    if b == 0 {
-        r.extend_from_slice(a);
+        0
     } else {
-        let mut carry = 0u64;
-        for &x in a {
-            r.push((x << b) | carry);
-            carry = x >> (64 - b);
-        }
-        if carry != 0 {
-            r.push(carry);
-        }
+        a.len() + k.div_ceil(64)
     }
-    r
+}
+
+/// [`shl_mag`] into `out` (at least [`shl_room`] limbs, all 0): the result's length.
+pub fn shl_mag_into(a: &[u64], k: usize, out: &mut [u64]) -> usize {
+    if a.is_empty() {
+        return 0;
+    }
+    let (w, n) = (k / 64, k / 64 + a.len());
+    let above = shl_into(&mut out[w..n], a, (k % 64) as u32);
+    if above == 0 {
+        return n;
+    }
+    out[n] = above;
+    n + 1
 }
 
 /// `⌊a / 2^k⌋`.
 pub fn shr_mag(a: &[u64], k: usize) -> Vec<u64> {
-    let (w, b) = (k / 64, (k % 64) as u32);
-    if w >= a.len() {
-        return Vec::new();
-    }
-    let a = &a[w..];
-    let mut r = Vec::with_capacity(a.len());
-    if b == 0 {
-        r.extend_from_slice(a);
-    } else {
-        for i in 0..a.len() {
-            let hi = if i + 1 < a.len() {
-                a[i + 1] << (64 - b)
-            } else {
-                0
-            };
-            r.push((a[i] >> b) | hi);
-        }
-    }
-    trim(&mut r);
-    r
+    made(a.len().saturating_sub(k / 64), |r| shr_mag_into(a, k, r))
+}
+
+/// [`shr_mag`] into `out` (at least the limbs of `a` that a shift by whole limbs leaves): the result's length.
+pub fn shr_mag_into(a: &[u64], k: usize, out: &mut [u64]) -> usize {
+    let a = a.get(k / 64..).unwrap_or_default();
+    let out = &mut out[..a.len()];
+    shr_into(out, a, (k % 64) as u32);
+    norm(out).len()
 }
 
 /// `a &&& b`
 pub fn and_mag(a: &[u64], b: &[u64]) -> Vec<u64> {
-    let mut r: Vec<u64> = a.iter().zip(b).map(|(a, b)| a & b).collect();
-    trim(&mut r);
-    r
+    made(a.len().min(b.len()), |r| and_mag_into(a, b, r))
+}
+
+/// [`and_mag`] into `out` (at least as long as the shorter one): the result's length.
+pub fn and_mag_into(a: &[u64], b: &[u64], out: &mut [u64]) -> usize {
+    let out = &mut out[..a.len().min(b.len())];
+    for ((r, a), b) in out.iter_mut().zip(a).zip(b) {
+        *r = a & b;
+    }
+    norm(out).len()
 }
 
 /// `a ||| b`
 pub fn or_mag(a: &[u64], b: &[u64]) -> Vec<u64> {
-    let (a, b) = if a.len() >= b.len() { (a, b) } else { (b, a) };
-    let mut r = a.to_vec();
-    r.iter_mut().zip(b).for_each(|(r, b)| *r |= b);
-    r
+    made(a.len().max(b.len()), |r| or_mag_into(a, b, r))
+}
+
+/// [`or_mag`] into `out` (at least as long as the longer one): the result's length.
+pub fn or_mag_into(a: &[u64], b: &[u64], out: &mut [u64]) -> usize {
+    of_both(a, b, out, |a, b| a | b)
 }
 
 /// `a ^^^ b`
 pub fn xor_mag(a: &[u64], b: &[u64]) -> Vec<u64> {
+    made(a.len().max(b.len()), |r| xor_mag_into(a, b, r))
+}
+
+/// [`xor_mag`] into `out` (at least as long as the longer one): the result's length.
+pub fn xor_mag_into(a: &[u64], b: &[u64], out: &mut [u64]) -> usize {
+    of_both(a, b, out, |a, b| a ^ b)
+}
+
+/// `f` of the limbs of `a` and `b` into `out`, for an `f` that gives `x` of `x` and 0: the longer one's own limbs above those that both have.
+#[inline(always)]
+fn of_both(a: &[u64], b: &[u64], out: &mut [u64], f: impl Fn(u64, u64) -> u64) -> usize {
     let (a, b) = if a.len() >= b.len() { (a, b) } else { (b, a) };
-    let mut r = a.to_vec();
-    r.iter_mut().zip(b).for_each(|(r, b)| *r ^= b);
-    trim(&mut r);
-    r
+    let out = &mut out[..a.len()];
+    let (low, high) = out.split_at_mut(b.len());
+    for ((r, &a), &b) in low.iter_mut().zip(a).zip(b) {
+        *r = f(a, b);
+    }
+    high.copy_from_slice(&a[b.len()..]);
+    norm(out).len()
 }
 
 /// The bits of `a`, 0 for zero.

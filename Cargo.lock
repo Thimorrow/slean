@@ -1459,6 +1459,7 @@ version = "0.0.0"
 dependencies = [
  "lean-obj",
  "lean-types",
+ "libc",
  "slean-base",
  "slean-rt-core",
  "slean-test-env",

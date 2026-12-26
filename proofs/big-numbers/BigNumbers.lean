@@ -1,0 +1,40 @@
+import BigNumbers.Limbs
+import BigNumbers.Sums
+import BigNumbers.Shifts
+import BigNumbers.Signs
+
+/-!
+# Arithmetic on numbers of any length
+
+What `engines/slean-base/src/mag` and the runtime compute is what Lean defines, for numbers of any length and whatever their limbs are: each function
+of the code is written here as it stands there, on lists of limbs, and a theorem says which number comes out. The tables in the parts' headers name the
+functions and hold them to the code (`cargo xtask proof-check`, spec 003 FR35). `Tie.lean` computes with the functions here what the code computed in
+`numbers_are_the_proved_ones`, limb for limb (spec 006 FR19).
+
+* `Limbs`: a number as limbs, without zeros above them.
+* `Sums`: sums and differences.
+* `Shifts`: shifts, a single bit, `&&&`, `|||`, `^^^`, and the order.
+* `Signs`: the runtime's natural numbers and integers.
+-/
+
+#print axioms BigNumbers.addMag_right
+#print axioms BigNumbers.addMag_normal
+#print axioms BigNumbers.subMag_right
+#print axioms BigNumbers.sum_right
+#print axioms BigNumbers.difference_right
+#print axioms BigNumbers.negate_right
+#print axioms BigNumbers.rowInTurns_eq
+#print axioms BigNumbers.shlMag_right
+#print axioms BigNumbers.shlMag_normal
+#print axioms BigNumbers.shlMag_length
+#print axioms BigNumbers.shrMag_right
+#print axioms BigNumbers.bit_right
+#print axioms BigNumbers.andMag_right
+#print axioms BigNumbers.orMag_right
+#print axioms BigNumbers.xorMag_right
+#print axioms BigNumbers.cmpMag_right
+#print axioms BigNumbers.natSub_right
+#print axioms BigNumbers.intSum_right
+#print axioms BigNumbers.intNeg_right
+#print axioms BigNumbers.intMul_right
+#print axioms BigNumbers.intCmp_right
