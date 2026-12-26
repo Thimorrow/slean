@@ -25,22 +25,22 @@ const MAX_GROWTH: usize = 400;
 /// `anyMUnsafe.any` of characters is 13).
 const MAX_LOOP: usize = 32;
 
-/// `decl` with its calls to small functions inlined, if any qualifies. `callee` gives the IR of a
-/// function that may be inlined (`None`: never, e.g. another module's or a ported one).
+/// `decl` with its calls to small functions inlined, if any qualifies, and what that exposed made shorter.
 #[cfg(test)]
 pub(super) fn inline_calls(
     decl: &Decl,
     callee: &dyn Fn(&Name) -> Option<Arc<Decl>>,
 ) -> Option<Decl> {
-    inline_calls_charging(decl, callee).map(|(d, _)| d)
+    with_callees(decl, callee).map(|d| shorter(&d).0)
 }
 
-/// [`inline_calls`], with the variables of the constructors scalar replacement removed: each is a
-/// placeholder (`let p := 0`) where compiled code still charges the allocation's heartbeat.
-pub(super) fn inline_calls_charging(
+/// `decl` with the code of small functions in the place of its calls of them, and nothing else changed, if any qualifies. `callee`
+/// gives the IR of a function that may be inlined (`None`: never, e.g. another module's or a ported one). What compares the two
+/// ([`crate::opt::judged::Judged::inlined`]) knows this change alone, so [`shorter`] comes after it.
+pub(super) fn with_callees(
     decl: &Decl,
     callee: &dyn Fn(&Name) -> Option<Arc<Decl>>,
-) -> Option<(Decl, crate::code::FxSet<VarId>)> {
+) -> Option<Decl> {
     let Decl::Fdecl {
         name,
         params,
@@ -62,6 +62,29 @@ pub(super) fn inline_calls_charging(
     if cx.inlined == 0 {
         return None;
     }
+    let info = cx.numbers.note(info);
+    Some(Decl::Fdecl {
+        name: name.clone(),
+        params: params.clone(),
+        ty: ty.clone(),
+        body,
+        info,
+    })
+}
+
+/// `decl`, a function with others' code in it, made shorter, with the variables of the constructors that scalar replacement
+/// removed: each is a placeholder (`let p := 0`) where compiled code still charges the allocation's heartbeat.
+pub(super) fn shorter(decl: &Decl) -> (Decl, crate::code::FxSet<VarId>) {
+    let Decl::Fdecl {
+        name,
+        params,
+        ty,
+        body,
+        info,
+    } = decl.clone()
+    else {
+        unreachable!()
+    };
     // spec 015 FR23: what inlining exposed: a join point now jumped to once runs at its jump, and
     // a constructor that no longer escapes (an `EStateM.Result`, an `Option`, a pair built by the
     // callee and taken apart by the caller) is not allocated.
@@ -74,17 +97,16 @@ pub(super) fn inline_calls_charging(
             &mut removed,
         )
     };
-    let info = cx.numbers.note(info);
-    Some((
+    (
         Decl::Fdecl {
-            name: name.clone(),
-            params: params.clone(),
-            ty: ty.clone(),
+            name,
+            params,
+            ty,
             body,
             info,
         },
         removed.into_iter().collect(),
-    ))
+    )
 }
 
 /// spec 046 FR15: `decl` with its calls of small loops inlined, if any: of a function whose only
@@ -1194,7 +1216,8 @@ mod sr_tests {
             },
         };
         let lookup = |f: &Name| (f == pair.name()).then(|| pair.clone());
-        let Some((Decl::Fdecl { body, .. }, charged)) = inline_calls_charging(&main, &lookup)
+        let Some((Decl::Fdecl { body, .. }, charged)) =
+            with_callees(&main, &lookup).map(|d| shorter(&d))
         else {
             panic!("not inlined");
         };

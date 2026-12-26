@@ -2123,8 +2123,9 @@ impl Jit {
         let batch: FxMap<&Name, &Arc<Decl>> =
             todo.iter().map(|d| (d.decl().name(), d.decl())).collect();
         let lookup = |f: &Name| batch.get(f).map(|d| (*d).clone());
+        let mut right = FxMap::default();
         let one = |d: &Judged| {
-            let inlined = inline::inline_calls_charging(d.decl(), &lookup);
+            let inlined = self.inlined(d, &lookup, &mut right);
             let cur = inlined.as_ref().map_or(&**d.decl(), |(d, _)| d);
             let planned = stack_alloc::plan(cur, &self.promises);
             let (new, charges) = match (planned, inlined) {
@@ -2138,6 +2139,51 @@ impl Jit {
             }
         };
         todo.iter().map(one).collect()
+    }
+
+    /// spec 015 FR23, spec 048 FR10: `was` with the code of small functions in the place of calls, if there are any and the
+    /// check accepts it, and what that exposed made shorter: the constructors that aren't made any more are the second part.
+    /// `callee`: the code of the functions compiled together, before anything was put into it; `right`: which of them are known
+    /// to be right. What is put in the place of a call is what the call would have run: both find a function by its name among
+    /// those that this unit defines ([`Jit::callee`]).
+    fn inlined(
+        &self,
+        was: &Judged,
+        callee: &dyn Fn(&Name) -> Option<Arc<Decl>>,
+        right: &mut FxMap<Name, bool>,
+    ) -> Option<(Decl, crate::code::FxSet<VarId>)> {
+        let callee = &|f: &Name| self.defined.get(&intern(f)).and_then(|_| callee(f));
+        let new = Arc::new(inline::with_callees(was.decl(), callee)?);
+        let name = was.decl().name();
+        let sigs = |f: &Name| self.called(f);
+        if let Some(log) = slean_base::log("ir-inline") {
+            log.write(&ir_dump::damaged_inline(
+                was.decl(),
+                &new,
+                callee,
+                self.path(),
+                &*self.env,
+                &sigs,
+            ));
+        }
+        match was.inlined(new, callee, &sigs, right) {
+            Ok(new) => Some(inline::shorter(new.decl())),
+            Err(why) => {
+                slean_base::logln!("jit", "inline: {name} refused: {why}");
+                None
+            }
+        }
+    }
+
+    /// The path that functions are compiled on, as [`ir_dump`] writes it.
+    fn path(&self) -> ir_dump::Path {
+        if !self.is_aot() {
+            ir_dump::Path::Jit
+        } else if self.executable() {
+            ir_dump::Path::Executable
+        } else {
+            ir_dump::Path::Library
+        }
     }
 
     /// spec 048 FR9: `new` in the place of `was`, with the constructors `frame` in its stack frame, unless the
@@ -2434,15 +2480,8 @@ impl Jit {
             returned: self.mv_returns.as_ref().map(|l| l.ctors.clone()),
             once: self.once().map_or(Vec::new(), sorted),
         };
-        let path = if !self.is_aot() {
-            ir_dump::Path::Jit
-        } else if self.executable() {
-            ir_dump::Path::Executable
-        } else {
-            ir_dump::Path::Library
-        };
         let [dump, promises] = logs;
-        let sigs = |f: &Name| self.called(f);
+        let (path, sigs) = (self.path(), |f: &Name| self.called(f));
         if let Some(log) = dump {
             log.write(&ir_dump::lines(d, path, &notes, &*self.env, &sigs));
         }

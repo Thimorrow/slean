@@ -1078,15 +1078,13 @@ fn compile_module(
     for c in &closure_copies {
         jit.declare_defined(c, Linkage::Local)?;
     }
-    // spec 015 FR23: small callees of this module inlined.
-    let module_fns: crate::code::FxSet<&Name> = info.decls.iter().collect();
     // spec 015 FR24, FR25: which parameters of the functions compiled together leave what they are given
     // untouched, for the constructors given only to those, which are kept on the stack.
     jit.promises = batch.unwrap_or_else(|| {
         let decls: Vec<Arc<Decl>> = funcs.iter().map(|f| f.decl().clone()).collect();
         Arc::new(Promises::of(&decls, &|f| jit.called(f)))
     });
-    // Each function's body as the passes above left it, for `inline_calls_charging`.
+    // spec 015 FR23: small callees of this module inlined: each function's body as the passes above left it.
     let all_funcs_map: FxMap<&Name, &Arc<Decl>> = (funcs.iter())
         .map(|d| (d.decl().name(), d.decl()))
         .collect();
@@ -1098,22 +1096,15 @@ fn compile_module(
     // spec 046 FR13: in an executable, no counting of the unit's constants, persistent.
     let constants: crate::code::FxSet<_> = jit.unit().consts.keys().copied().collect();
     let persistent = |c: &Name| constants.contains(&intern(c));
+    let mut right = FxMap::default();
     let mut prepared: Vec<PreparedFn> = Vec::with_capacity(funcs.len());
     for was in &funcs {
-        let callee = |f: &Name| -> Option<Arc<Decl>> {
-            if let Some(a) = all_funcs_map.get(f) {
-                return Some((*a).clone());
-            }
-            if !module_fns.contains(f) {
-                return None;
-            }
-            env.body(f)
-        };
+        let callee = |f: &Name| all_funcs_map.get(f).map(|d| (*d).clone());
         let mut pf = PreparedFn {
             now: was.clone(),
             alloc_charges: Default::default(),
         };
-        if let Some((d, charges)) = super::inline::inline_calls_charging(was.decl(), &callee)
+        if let Some((d, charges)) = jit.inlined(was, &callee, &mut right)
             && let Some(new) = jit.judge(was, Arc::new(d), Default::default())
         {
             (pf.now, pf.alloc_charges) = (new, charges);
