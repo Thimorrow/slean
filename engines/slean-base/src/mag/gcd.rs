@@ -22,7 +22,7 @@
 
 use super::ntt::{CHECK, mul_check, rest};
 use super::{
-    add_mag, cmp_mag, divrem_mag, mul_mag, norm, rem_limb, shl_mag, shr_mag, sub_mag, trim,
+    add_mag, cmp_mag, divrem_mag, mul_mag, norm, rem_limb, shl_mag, shr_mag, sub_mag, trim, twos,
 };
 use core::cmp::Ordering as Ord;
 
@@ -58,12 +58,6 @@ pub fn gcd_mag(a: &[u64], b: &[u64]) -> Vec<u64> {
             }
         }
     }
-}
-
-/// How often two divides `a`, which isn't 0.
-fn twos(a: &[u64]) -> usize {
-    let zeros = a.iter().take_while(|&&x| x == 0).count();
-    64 * zeros + a[zeros].trailing_zeros() as usize
 }
 
 /// `gcd a b` of two numbers that aren't 0.

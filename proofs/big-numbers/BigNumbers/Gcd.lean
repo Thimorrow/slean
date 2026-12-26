@@ -10,7 +10,7 @@ matrix of determinant ±1, as `mag/gcd.rs` says), and `rem_limb` for the remaind
 | here | in the code | as read |
 |---|---|---|
 | `gcdMag` | `engines/slean-base/src/mag/gcd.rs` `gcd_mag` | `e1dbac45` |
-| `twos` | `engines/slean-base/src/mag/gcd.rs` `twos` | `9d198636` |
+| `twos` | `engines/slean-base/src/mag.rs` `twos` | `9d198636` |
 | `gcdOdd` | `engines/slean-base/src/mag/gcd.rs` `gcd_odd` | `fdcf8a95` |
 | `gcdWords`: of 64 bits | `engines/slean-base/src/mag/gcd.rs` `gcd_limb` | `0dda9b1c` |
 | `gcdWords`: of 128 bits, and of 64 as soon as both fit | `engines/slean-base/src/mag/gcd.rs` `gcd_words` | `ebabdf10` |

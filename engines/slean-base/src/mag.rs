@@ -516,26 +516,103 @@ pub fn bit(a: &[u64], i: usize) -> bool {
     a.get(i / 64).is_some_and(|l| l >> (i % 64) & 1 == 1)
 }
 
-/// `base ^ e`: its odd part by repeated squaring, from the top bit of `e` on, so that every other product
-/// is one by the base; and a shift for the powers of two, however big (as GMP's `mpz_pow_ui` does). Zero
-/// to the zeroth power is one, as in Lean.
+/// `base ^ e`, zero to the zeroth power being one, as in Lean.
 pub fn pow_mag(base: &[u64], e: usize) -> Vec<u64> {
-    let Some(top) = e.checked_ilog2() else {
-        return vec![1];
-    };
-    let Some(zeros) = base.iter().position(|&w| w != 0) else {
-        return Vec::new();
-    };
-    let twos = 64 * zeros + base[zeros].trailing_zeros() as usize;
+    made(pow_room(base, e), |out| pow_mag_into(base, e, out))
+}
+
+/// The most limbs that [`pow_mag`] can have.
+pub fn pow_room(base: &[u64], e: usize) -> usize {
+    match log2_exact(base) {
+        Some(k) => k * e / 64 + 1,
+        // (at least one, for a number to the zeroth power)
+        None => (bit_length(base) * e).div_ceil(64).max(1),
+    }
+}
+
+/// [`pow_mag`] into `out` (at least [`pow_room`] limbs, all 0): the result's length. The powers of two are taken out, however big, and come back as a shift;
+/// what's odd is squared from the top bit of `e` on, so that every other product is one by the base, and each product takes the room of the one
+/// before the last (as GMP's `mpz_pow_ui` does: "Powering Algorithms" in its manual).
+pub fn pow_mag_into(base: &[u64], e: usize, out: &mut [u64]) -> usize {
+    let base = norm(base);
+    if base.is_empty() || e == 0 {
+        out[0] = u64::from(e == 0);
+        return usize::from(e == 0);
+    }
+    let twos = twos(base);
     let odd = shr_mag(base, twos);
-    let mut r = odd.clone();
-    for i in (0..top).rev() {
-        r = mul_mag(&r, &r);
+    if odd == [1] {
+        return shl_mag_into(&odd, twos * e, out);
+    }
+    // (a power of the odd part, and a product of two that's to be one of them, whose lengths make at most two limbs more than it has)
+    let room = bit_length(&odd) * e / 64 + 3;
+    let (mut few, mut more);
+    let (mut r, mut next) = match room {
+        0..=32 => {
+            few = [0; 64];
+            few.split_at_mut(32)
+        }
+        _ => {
+            more = vec![0; 2 * room];
+            more.split_at_mut(room)
+        }
+    };
+    // `r = odd^(e >> i)`, in two words for as long as these hold it
+    let mut i = e.ilog2();
+    let mut n = odd.len();
+    match *odd {
+        [x] => {
+            let mut p = u128::from(x);
+            while i > 0
+                && let Some(square) = p.checked_mul(p)
+                && let Some(q) =
+                    square.checked_mul(if e >> (i - 1) & 1 == 1 { x.into() } else { 1 })
+            {
+                (p, i) = (q, i - 1);
+            }
+            (r[0], r[1]) = (p as u64, (p >> 64) as u64);
+            n = if r[1] == 0 { 1 } else { 2 };
+        }
+        _ => r[..n].copy_from_slice(&odd),
+    }
+    while i > 0 {
+        i -= 1;
+        n = mul_mag_into(&r[..n], &r[..n], next);
+        core::mem::swap(&mut r, &mut next);
         if e >> i & 1 == 1 {
-            r = mul_mag(&r, &odd);
+            n = mul_mag_into(&r[..n], &odd, next);
+            core::mem::swap(&mut r, &mut next);
         }
     }
-    shl_mag(&r, twos * e)
+    shl_mag_into(&r[..n], twos * e, out)
+}
+
+/// How often two divides `a`, which isn't 0.
+fn twos(a: &[u64]) -> usize {
+    let zeros = a.iter().take_while(|&&x| x == 0).count();
+    64 * zeros + a[zeros].trailing_zeros() as usize
+}
+
+/// `k` where `a` is `2^k`.
+pub fn log2_exact(a: &[u64]) -> Option<usize> {
+    let (top, low) = a.split_last()?;
+    let is = top.is_power_of_two() && low.iter().all(|&x| x == 0);
+    is.then(|| 64 * low.len() + top.trailing_zeros() as usize)
+}
+
+/// `a mod 2^k` into `out` (at least as long as `a`, or as `2^k - 1`): the result's length.
+pub fn low_mag_into(a: &[u64], k: usize, out: &mut [u64]) -> usize {
+    let w = k / 64;
+    let Some(x) = a.get(w) else {
+        out[..a.len()].copy_from_slice(a);
+        return a.len();
+    };
+    out[..w].copy_from_slice(&a[..w]);
+    if k % 64 == 0 {
+        return norm(&out[..w]).len();
+    }
+    out[w] = x & ((1 << (k % 64)) - 1);
+    norm(&out[..=w]).len()
 }
 
 #[cfg(test)]

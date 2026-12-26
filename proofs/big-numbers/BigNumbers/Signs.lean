@@ -27,6 +27,11 @@ equal: `addMag_normal` and `shlMag_normal` say so of sums and shifts to the left
 | `intSum` | `engines/slean-rt/src/nat.rs` `int_sum` | `1cef66ca` |
 | `intSum` | `engines/slean-rt/src/nat.rs` `int_big_add` | `a21609de` |
 | `intSum` | `engines/slean-rt/src/nat.rs` `int_big_sub` | `a80b5694` |
+| `tdiv_right`, `ediv_right` | `engines/slean-rt/src/nat.rs` `int_quotient` | `0b54288e` |
+| `tdiv_right`, `by_zero` | `engines/slean-rt/src/nat.rs` `int_big_div` | `6e0bb12c` |
+| `tdiv_right`, `by_zero` | `engines/slean-rt/src/nat.rs` `int_big_mod` | `bade9ad9` |
+| `ediv_right`, `by_zero` | `engines/slean-rt/src/nat.rs` `int_big_ediv` | `a02e7fac` |
+| `ediv_right`, `by_zero` | `engines/slean-rt/src/nat.rs` `int_big_emod` | `29f4190c` |
 | `intMul_right` | `engines/slean-rt/src/nat.rs` `int_big_mul` | `ab63b319` |
 | `intCmp`: not above | `engines/slean-rt/src/nat.rs` `int_big_le` | `b925ed73` |
 | `intCmp`: below | `engines/slean-rt/src/nat.rs` `int_big_lt` | `474730d6` |
@@ -145,6 +150,48 @@ theorem intMul_right {β : Nat} {a b : Bool × List Nat} {p : List Nat} (h : val
   obtain ⟨t, y⟩ := b
   cases s <;> cases t <;> simp [toInt, h, Int.neg_mul, Int.mul_neg]
 
+/-- The integer with this sign and this magnitude. -/
+def signed (s : Bool) (m : Nat) : Int := if s then -(m : Int) else m
+
+/-- `int_big_div` and `int_big_mod`: the quotient of the magnitudes, below zero where one of two is, and their remainder with the sign of the first one. -/
+theorem tdiv_right (s t : Bool) (m n : Nat) : signed (s != t) (m / n) = (signed s m).tdiv (signed t n) ∧ signed s (m % n) = (signed s m).tmod (signed t n) := by
+  cases s <;> cases t <;> simp [signed, Int.neg_tdiv, Int.tdiv_neg, Int.neg_tmod, Int.tmod_neg] <;> exact (Int.tmod_eq_emod_of_nonneg (by omega)).symm
+
+/-- (Their divisor isn't 0: by 0 the quotient is 0 and the remainder the number itself, in the code and in Lean.) -/
+theorem by_zero (a : Int) : a.tdiv 0 = 0 ∧ a.tmod 0 = a ∧ a / 0 = 0 ∧ a % 0 = a := by simp
+
+/-- `int_quotient` with `up`, as `int_big_ediv` calls it, and `int_big_emod`: a number below zero that's no multiple has one more in its quotient, and in its
+remainder what's left to the divisor. -/
+theorem ediv_right (s t : Bool) (m n : Nat) (hn : 0 < n) :
+    signed (s != t) (if s && m % n != 0 then m / n + 1 else m / n) = signed s m / signed t n
+      ∧ ((if s && m % n != 0 then n - m % n else m % n : Nat) : Int) = signed s m % signed t n := by
+  have d := Nat.div_add_mod m n
+  have l := Nat.mod_lt m hn
+  -- for a divisor above zero
+  have pos : (if s then -(1 : Int) else 1) * (if s && m % n != 0 then m / n + 1 else m / n : Nat) = signed s m / n
+      ∧ ((if s && m % n != 0 then n - m % n else m % n : Nat) : Int) = signed s m % n := by
+    generalize m / n = q at *
+    generalize m % n = r at *
+    have hd : (m : Int) = n * q + r := by rw [← d]; push_cast; rfl
+    cases s
+    · simp only [signed, Bool.false_and, Bool.false_eq_true, ite_false, Int.one_mul]
+      have := (Int.ediv_emod_unique (a := (m : Int)) (b := n) (q := q) (r := r) (by omega)).2 ⟨by rw [hd]; grind, by omega, by omega⟩
+      exact ⟨this.1.symm, this.2.symm⟩
+    · by_cases z : r = 0
+      · subst z
+        simp only [signed, Bool.true_and, bne_self_eq_false, Bool.false_eq_true, ite_false, ite_true]
+        have := (Int.ediv_emod_unique (a := -(m : Int)) (b := n) (q := -q) (r := 0) (by omega)).2 ⟨by rw [hd]; grind, by omega, by omega⟩
+        exact ⟨by rw [this.1]; grind, by rw [this.2]; rfl⟩
+      · simp only [signed, Bool.true_and, bne_iff_ne.2 z, ite_true]
+        have := (Int.ediv_emod_unique (a := -(m : Int)) (b := n) (q := -(q + 1)) (r := n - r) (by omega)).2 ⟨by rw [hd]; grind, by omega, by omega⟩
+        exact ⟨by rw [this.1]; push_cast; grind, by rw [this.2]; omega⟩
+  cases t
+  · refine ⟨?_, pos.2⟩
+    rw [show signed false n = (n : Int) from rfl, ← pos.1]
+    cases s <;> simp [signed]
+  · rw [show signed true n = -(n : Int) from rfl, Int.ediv_neg, Int.emod_neg, ← pos.1, ← pos.2]
+    refine ⟨?_, rfl⟩
+    cases s <;> simp [signed]
 /-- `int_cmp`. -/
 def intCmp (a b : Bool × List Nat) : Ordering :=
   match a.1, b.1 with

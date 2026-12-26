@@ -53,6 +53,9 @@ def right (op a b r : String) : IO Bool := do
   | "bit" => do
     let (a, i, r) := (← limbs! a, ← nat! b, ← nat! r)
     return (bit 64 a i).toNat == r && ((value β a).testBit i).toNat == r
+  | "div" => two (fun a b => match log2Exact 64 b with | some k => shrMag 64 a k | none => limbsOf β (value β a / value β b)) (· / ·)
+  | "mod" => two (fun a b => match log2Exact 64 b with | some k => lowMag 64 a k | none => limbsOf β (value β a % value β b)) (· % ·)
+  | "pow" => by_count (fun a e => limbsOf β (powMag 64 a e)) (· ^ ·)
   | "gcd" => do
     let (a, b, r) := (← limbs! a, ← limbs! b, ← limbs! r)
     return gcdMag 64 Nat.gcd a b == value β r && value β r == Nat.gcd (value β a) (value β b)
@@ -65,6 +68,10 @@ def right (op a b r : String) : IO Bool := do
   | "toNat?" => return ((sliceToNat? a.toSlice).map toString).getD "none" == r
   | "int add" => int (intSum β · · false) (· + ·)
   | "int sub" => int (intSum β · · true) (· - ·)
+  | "int tdiv" => int (fun a b => (a.1 != b.1, limbsOf β (value β a.2 / value β b.2))) Int.tdiv
+  | "int tmod" => int (fun a b => (a.1, limbsOf β (value β a.2 % value β b.2))) Int.tmod
+  | "int ediv" => int (fun a b => let (m, n) := (value β a.2, value β b.2); (a.1 != b.1, limbsOf β (if a.1 && m % n != 0 then m / n + 1 else m / n))) (· / ·)
+  | "int emod" => int (fun a b => let (m, n) := (value β a.2, value β b.2); (false, limbsOf β (if a.1 && m % n != 0 then n - m % n else m % n))) (· % ·)
   | "int neg" => int (fun a _ => (!a.1, a.2)) (fun a _ => -a)
   | "int cmp" => do
     let (a, b, r) := (← signed! a, ← signed! b, ← nat! r)

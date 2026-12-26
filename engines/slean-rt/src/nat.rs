@@ -10,9 +10,9 @@ use lean_obj::{Int, LString, Nat, Value};
 use lean_types::OptionApi as _;
 use lean_types::init::data::string::defs::Slice;
 use slean_base::mag::{
-    add_mag_into, and_mag_into, bit_length, cmp_mag, divrem_mag, gcd_mag, gcd_words, mul_mag_into,
-    or_mag_into, pow_mag, shl_mag_into, shl_room, shr_mag_into, sub_mag, sub_mag_into, to_decimal,
-    xor_mag_into,
+    add_mag_into, and_mag_into, bit_length, cmp_mag, divrem_mag, gcd_mag, gcd_words, log2_exact,
+    low_mag_into, mul_mag_into, or_mag_into, pow_mag, pow_mag_into, pow_room, shl_mag_into,
+    shl_room, shr_mag_into, sub_mag, sub_mag_into, to_decimal, xor_mag_into,
 };
 use slean_base::number::{Integer, Natural};
 use slean_rt_core::nat::mpz_len;
@@ -118,12 +118,9 @@ fn object(n: Nat) -> Nat {
     if boxed(&n) { small(n) } else { n }
 }
 
-/// The number with the magnitude `m` and the sign of `a`, or none if `odd` is false (an even power's).
-fn as_signed(a: &Nat, m: Vec<u64>, odd: bool) -> Nat {
-    if odd && a.is_below_zero() {
-        return Nat::with_sign(&Integer::new(true, Natural::from_limbs(m)));
-    }
-    of(&m)
+/// The number below zero with the magnitude `m`.
+fn below_zero(m: Vec<u64>) -> Nat {
+    Nat::with_sign(&Integer::new(true, Natural::from_limbs(m)))
 }
 
 /// `a` shifted: the number of at most `n` limbs that `write` puts into its room, with the sign of `a`.
@@ -132,7 +129,7 @@ fn shifted(a: &Nat, n: usize, write: impl FnOnce(&mut [u64]) -> usize) -> Nat {
         let mut m = vec![0; n];
         let n = write(&mut m);
         m.truncate(n);
-        return as_signed(a, m, true);
+        return below_zero(m);
     }
     Nat::written(n, write)
 }
@@ -251,6 +248,10 @@ pub fn big_div(a: &Nat, b: &Nat) -> Nat {
         return n;
     }
     let (x, y) = (mag(a), mag(b));
+    if let Some(k) = log2_exact(&y) {
+        let n = x.len().saturating_sub(k / 64);
+        return Nat::written(n, |o| shr_mag_into(&x, k, o));
+    }
     if let Some(n) = in_wide_mag(&x, &y, u128::checked_div) {
         return n;
     }
@@ -270,6 +271,9 @@ pub fn big_mod(a: &Nat, b: &Nat) -> Nat {
     }
     let (x, y) = (mag(a), mag(b));
     // (Where `a` is less than `b`, too: a new number, on purpose, not `a` itself, as `mpz_to_nat(a % b)` makes.)
+    if let Some(k) = log2_exact(&y) {
+        return Nat::written(x.len().min(y.len()), |o| low_mag_into(&x, k, o));
+    }
     if let Some(n) = in_wide_mag(&x, &y, u128::checked_rem) {
         return n;
     }
@@ -398,7 +402,10 @@ pub fn pow(a: &Nat, b: &Nat) -> Nat {
     }
     // `m` is at least 2^(bits - 1), so its power at least 2^((bits - 1) · e)
     check_bits((bit_length(&m) - 1).saturating_mul(e).saturating_add(1));
-    as_signed(a, pow_mag(&m, e), e % 2 == 1)
+    if e % 2 == 1 && a.is_below_zero() {
+        return below_zero(pow_mag(&m, e));
+    }
+    Nat::written(pow_room(&m, e), |o| pow_mag_into(&m, e, o))
 }
 
 /// `Nat.powMod b e m` (`lean_nat_powmod`): `b ^ e` for `m = 0`.
@@ -507,7 +514,7 @@ pub fn big_u64_to_nat(n: u64) -> Nat {
 
 /// `Int.toNat` of a big non-negative integer (`lean_big_int_to_nat`).
 pub fn big_int_to_nat(a: &Int) -> Nat {
-    of(Integer::from(a).magnitude().limbs())
+    of(&signed_mag(a).1)
 }
 
 /// A `usize` too big for a boxed `Int` (`lean_big_size_t_to_int`).
@@ -590,10 +597,26 @@ pub fn int_big_mul(a: &Int, b: &Int) -> Int {
     Int::written(s != t, x.len() + y.len(), |o| mul_mag_into(&x, &y, o))
 }
 
+/// The integer with that sign whose magnitude is the quotient of two magnitudes, of which the second isn't 0, or one more where `up` says so of their
+/// remainder's being 0 or not.
+fn int_quotient(below_zero: bool, x: &[u64], y: &[u64], up: bool) -> Int {
+    let (q, r) = divrem_mag(x, y);
+    match up && !r.is_empty() {
+        true => Int::written(below_zero, q.len() + 1, |o| add_mag_into(&q, &[1], o)),
+        false => Int::from_parts(below_zero, &q),
+    }
+}
+
 /// `Int.div a b` (T-division, rounding toward zero), 0 for `b = 0` (`lean_int_big_div`).
 pub fn int_big_div(a: &Int, b: &Int) -> Int {
-    in_wide(a, b, i128::checked_div)
-        .unwrap_or_else(|| Int::from(&Integer::from(a).tdiv_tmod(&Integer::from(b)).0))
+    if let Some(n) = in_wide(a, b, i128::checked_div) {
+        return n;
+    }
+    let ((s, x), (t, y)) = (signed_mag(a), signed_mag(b));
+    if y.is_empty() {
+        return Int::from_i64(0);
+    }
+    int_quotient(s != t, &x, &y, false)
 }
 
 /// `Int.mod a b` (T-rounding), `a` itself for `b = 0` (`lean_int_big_mod`).
@@ -601,29 +624,39 @@ pub fn int_big_mod(a: &Int, b: &Int) -> Int {
     if let Some(n) = in_wide(a, b, i128::checked_rem) {
         return n;
     }
-    let d = Integer::from(b);
-    if d.is_zero() {
+    let ((s, x), (_, y)) = (signed_mag(a), signed_mag(b));
+    if y.is_empty() {
         return a.clone();
     }
-    Int::from(&Integer::from(a).tdiv_tmod(&d).1)
+    Int::from_parts(s, &divrem_mag(&x, &y).1)
 }
 
-/// `a / b` (Euclidean), 0 for `b = 0` (`lean_int_big_ediv`).
+/// `a / b` (Euclidean), 0 for `b = 0` (`lean_int_big_ediv`): a number below zero that isn't a multiple has one more, away from zero.
 pub fn int_big_ediv(a: &Int, b: &Int) -> Int {
-    in_wide(a, b, i128::checked_div_euclid)
-        .unwrap_or_else(|| Int::from(&Integer::from(a).ediv_emod(&Integer::from(b)).0))
+    if let Some(n) = in_wide(a, b, i128::checked_div_euclid) {
+        return n;
+    }
+    let ((s, x), (t, y)) = (signed_mag(a), signed_mag(b));
+    if y.is_empty() {
+        return Int::from_i64(0);
+    }
+    int_quotient(s != t, &x, &y, s)
 }
 
-/// `a % b` (Euclidean), `a` itself for `b = 0` (`lean_int_big_emod`).
+/// `a % b` (Euclidean), `a` itself for `b = 0` (`lean_int_big_emod`): never below zero.
 pub fn int_big_emod(a: &Int, b: &Int) -> Int {
     if let Some(n) = in_wide(a, b, i128::checked_rem_euclid) {
         return n;
     }
-    let d = Integer::from(b);
-    if d.is_zero() {
+    let ((s, x), (_, y)) = (signed_mag(a), signed_mag(b));
+    if y.is_empty() {
         return a.clone();
     }
-    Int::from(&Integer::from(a).ediv_emod(&d).1)
+    let r = divrem_mag(&x, &y).1;
+    match s && !r.is_empty() {
+        true => Int::written(false, y.len(), |o| sub_mag_into(&y, &r, o)),
+        false => Int::from_parts(false, &r),
+    }
 }
 
 /// `a == b` when one of them is big (`lean_int_big_eq`): a boxed integer never equals a big one.
@@ -679,8 +712,8 @@ pub fn usize_of_big_nat(a: &Nat) -> usize {
 /// `Int64.ofInt a` for a big `a` (`lean_int64_of_big_int`; the 8-, 16- and 32-bit and `ISize`
 /// forms truncate it).
 pub fn int64_of_big_int(a: &Int) -> i64 {
-    let b = Integer::from(a);
-    low64(b.is_below_zero(), b.magnitude().limbs()) as i64
+    let (below_zero, m) = signed_mag(a);
+    low64(below_zero, &m) as i64
 }
 
 /// `Nat.divExact` on big numbers (`lean_nat_big_div_exact`): the quotient, as [`big_div`].
@@ -940,6 +973,19 @@ mod tests {
                     tell(op, nat(&a), nat(&b), nat(&f(&a, &b)));
                 }
             }
+            // (a third of the divisors a power of two, and a few other divisors)
+            let c = match r.below(3) {
+                0 => shiftl(&Nat::small(1), &Nat::small(r.below(64 * n + 70))),
+                _ => Nat::from_limbs(&x[r.below(n + 1)..]),
+            };
+            if !boxed(&a) && !mag(&c).is_empty() {
+                tell("div", nat(&a), nat(&c), nat(&big_div(&a, &c)));
+                tell("mod", nat(&a), nat(&c), nat(&big_mod(&a, &c)));
+            }
+            let e = r.below(6) * r.below(6);
+            if n < 9 {
+                tell("pow", nat(&a), e.to_string(), nat(&pow(&a, &Nat::small(e))));
+            }
             // (one of three with twos that the other hasn't)
             let twos = |r: &mut Random, n: &Nat| shiftl(n, &Nat::small(r.below(3) * r.below(200)));
             let (g, h) = (twos(r, &a), twos(r, &b));
@@ -976,6 +1022,13 @@ mod tests {
             );
             tell("int add", int(&i), int(&j), int(&int_big_add(&i, &j)));
             tell("int sub", int(&i), int(&j), int(&int_big_sub(&i, &j)));
+            if !mag(&c).is_empty() {
+                let d = Int::from_parts(r.chance(1, 2), &mag(&c));
+                tell("int tdiv", int(&i), int(&d), int(&int_big_div(&i, &d)));
+                tell("int tmod", int(&i), int(&d), int(&int_big_mod(&i, &d)));
+                tell("int ediv", int(&i), int(&d), int(&int_big_ediv(&i, &d)));
+                tell("int emod", int(&i), int(&d), int(&int_big_emod(&i, &d)));
+            }
             tell("int neg", int(&i), int(&j), int(&int_big_neg(&i)));
             tell("int cmp", int(&i), int(&j), order(int_cmp(&i, &j)));
         }
@@ -1017,7 +1070,7 @@ mod tests {
             );
         }
         let (theorems, said) = slean_test_env::tied("big-numbers", &trace);
-        assert!(theorems.len() >= 32, "{theorems:?}");
+        assert!(theorems.len() >= 40, "{theorems:?}");
         println!("{said}");
         assert!(said.ends_with("; 0 differ\n"), "{said}");
     }
