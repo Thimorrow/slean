@@ -126,6 +126,12 @@ Run `lean --stdin < /dev/null` once after `elan toolchain install`: slean expand
   lean --slean-version
   ```
 
+- **For a tool or script that lists or opens `.olean` files,** which slean doesn't leave by default (each module is one `.slean` file):
+  ```bash
+  lake build --olean
+  ```
+  This leaves the files that stock Lake leaves, for your package and its dependencies. Ask for them at each build, or set `SLEAN_PACK: 0` in the `env` of the CI job.
+
 [DIFFERENCES.md](DIFFERENCES.md) lists every intentional difference from stock Lean 4.
 
 ## Built-in features
