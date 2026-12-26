@@ -295,6 +295,10 @@ pub const LOG_AREAS: &[Entry] = &[
         "Each function slean-ir compiles in which it writes a choice without a branch, before and after, and copies of it with a fault planted there: whether a run with values made up does something else, what slean's check of choices says, and both functions in numbers for the proved check (spec 048 FR14, `cargo xtask oracle registers`).",
     ),
     e(
+        "known",
+        "Each function slean-ir compiles in which it leaves out a test of a number whose answer is known, before and after, with what is known at each block, and copies of all that with a fault planted: whether a run with numbers made up does something else, what slean's check says, and everything in numbers for the proved check (spec 048 FR20, `cargo xtask oracle registers`).",
+    ),
+    e(
         "places",
         "Each function that slean-ir puts into an object for x86-64, on one line: its name, where it has to begin, how long it is, and hashes of its code and of what the linker writes into that, as Cranelift made both, for `cargo xtask oracle registers` to find them in the object (spec 015 FR113).",
     ),

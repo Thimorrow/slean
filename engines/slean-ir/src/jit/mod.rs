@@ -53,6 +53,7 @@ mod divisor;
 pub(crate) mod escape;
 mod inline;
 mod ir_dump;
+mod known_words;
 mod leaves;
 mod moves;
 pub(crate) mod ops;
@@ -1319,10 +1320,16 @@ fn define_code(
 ) -> Result<Begins, String> {
     // (quick code is compiled again once it's hot, spec 015 FR12: its branches do until then)
     let algorithm = module.isa().flags().regalloc_algorithm();
-    if algorithm != settings::RegallocAlgorithm::SinglePass
-        && let Err(why) = choices::make(&mut ctx.func)
-    {
-        slean_base::logln!("jit", "{what}: its choices keep their branches: {why}");
+    if algorithm != settings::RegallocAlgorithm::SinglePass {
+        if let Err(why) = known_words::make(&mut ctx.func, module.isa()) {
+            slean_base::logln!(
+                "jit",
+                "{what}: its tests stay, those too whose answer is known: {why}"
+            );
+        }
+        if let Err(why) = choices::make(&mut ctx.func) {
+            slean_base::logln!("jit", "{what}: its choices keep their branches: {why}");
+        }
     }
     let mut compiles = || {
         let made = match places::matter(module.isa()) {
