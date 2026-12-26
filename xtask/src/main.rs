@@ -70,6 +70,7 @@ mod lake_precompile_check;
 #[cfg(target_os = "linux")]
 mod lake_precompile_libraries;
 mod lake_precompile_packages;
+mod lake_precompile_plugin;
 mod lake_precompile_turns;
 mod lake_ram_check;
 mod lake_repeats;
