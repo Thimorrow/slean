@@ -150,14 +150,15 @@ impl Early {
         let mut v = v.clone();
         let f = loop {
             let next = match v.view() {
+                // (what a function was given together with its name comes before what it's given by that name)
                 LetValueView::Const {
                     decl_name, args, ..
                 } => {
-                    given.extend(args.iter().cloned());
+                    given.splice(0..0, args.iter().cloned());
                     break decl_name.clone();
                 }
                 LetValueView::Fvar { fvar_id, args } => {
-                    given.extend(args.iter().cloned());
+                    given.splice(0..0, args.iter().cloned());
                     if given.is_empty() || self.params.contains(&FKey(fvar_id.clone())) {
                         return Ok(true);
                     }
