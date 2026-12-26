@@ -562,6 +562,7 @@ impl Spec {
                 }
                 return Ok(Some(LetValue::r#const(cached, us_new, args_new)));
             }
+            Found::Others if !self.own_only && !copies::gets_its_own() => return Ok(None),
             found => found,
         };
         let spec_decl = make(m)?;
