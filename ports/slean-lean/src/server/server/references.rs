@@ -61,38 +61,47 @@ pub fn ref_info_add_ref(i: RefInfo, r: Reference) -> RefInfo {
     }
 }
 
+/// The name of the declaration that the reference is in.
+pub fn parent_decl_of(r: &Reference) -> Option<LString> {
+    let name = r.ci().parent_decl_q().get()?;
+    Some(name_to_string(name.clone(), true))
+}
+
+/// Where that declaration is, by the environment behind its command.
+pub fn parent_decl_info(r: &Reference) -> Option<DeclInfo> {
+    let cmd_env = r.ci().to_command_context_info().cmd_env_q().get()?;
+    decl_info(cmd_env, r.ci().parent_decl_q().get()?)
+}
+
+/// Where `env` says that the declaration `n` is.
+fn decl_info(env: &lean_types::lean::environment::LeanEnvironment, n: &Name) -> Option<DeclInfo> {
+    crate::env::env_extension::map_find_with(
+        lean_obj::retype_ref(crate::lean_globals::lean::declaration_range::DECL_RANGE_EXT.get()),
+        env,
+        n,
+        &lean_types::lean::environment::AsyncMode::local(),
+        lean_types::lean::environment::OLeanLevel::from_repr(0),
+        |ranges| {
+            let ranges = lean_obj::Value::cast_ref(ranges?);
+            Some(crate::data::data::lsp::decl_info_of_declaration_ranges(
+                ranges,
+            ))
+        },
+    )
+}
+
 /// `Lean.Server.RefInfo.toLspRefInfo i` (`StateT Decls BaseIO`): the locations of the definition
 /// and usages, their parent declarations' ranges collected.
-pub fn ref_info_to_lsp_ref_info(i: RefInfo, decls: Decls) -> Prod<LspRefInfo, Decls> {
+pub fn ref_info_to_lsp_ref_info(
+    i: RefInfo,
+    decls: Decls,
+    parent_decl_info: &dyn Fn(&Reference) -> Option<DeclInfo>,
+) -> Prod<LspRefInfo, Decls> {
     let mut decls = decls;
     let mut ref_to_location = |r: &Reference| -> RefLocation {
-        let ci = r.ci();
-        let parent_decl_name = ci.parent_decl_q().clone();
-        let parent_decl_name_string = parent_decl_name
-            .get()
-            .map(|n| name_to_string(n.clone(), true));
-        let parent_decl_info: Option<DeclInfo> = (|| {
-            let cmd_env = ci.to_command_context_info().cmd_env_q().get()?.clone();
-            let parent = parent_decl_name.get()?.clone();
-            let inhabited =
-                crate::lean_globals::lean::data::declaration_range::INST_INHABITED_DECLARATION_RANGES
-                    .get()
-                    .clone();
-            let ranges = crate::env::env_extension::map_find(
-                lean_types::init::prelude::Inhabited::from_obj(inhabited.into_obj()),
-                crate::lean_globals::lean::declaration_range::DECL_RANGE_EXT.get(),
-                cmd_env,
-                parent,
-                &lean_types::lean::environment::AsyncMode::local(),
-                lean_types::lean::environment::OLeanLevel::from_repr(0),
-            );
-            let ranges = ranges.get()?.clone();
-            Some(crate::data::data::lsp::decl_info_of_declaration_ranges(
-                ::lean_obj::Value::cast_ref(::lean_obj::Value::as_obj(&ranges)),
-            ))
-        })();
+        let parent_decl_name_string = parent_decl_of(r);
         if let Some(s) = &parent_decl_name_string
-            && let Some(info) = parent_decl_info
+            && let Some(info) = parent_decl_info(r)
         {
             decls =
                 std::mem::replace(&mut decls, TreeMap::empty()).insert(cmp_str, s.clone(), info);
@@ -133,13 +142,21 @@ pub type LspModuleRefs = TreeMap<RefIdent, LspRefInfo>;
 /// `Lean.Server.ModuleRefs.toLspModuleRefs refs` (BaseIO): the serializable references and their
 /// declarations.
 pub fn module_refs_to_lsp_module_refs(refs: ModuleRefs) -> Prod<LspModuleRefs, Decls> {
+    lsp_module_refs_by(refs, &parent_decl_info)
+}
+
+/// [`module_refs_to_lsp_module_refs`], `parent_decl_info` saying where the declaration that a reference is in stands.
+fn lsp_module_refs_by(
+    refs: ModuleRefs,
+    parent_decl_info: &dyn Fn(&Reference) -> Option<DeclInfo>,
+) -> Prod<LspModuleRefs, Decls> {
     let mut out: LspModuleRefs = TreeMap::empty();
     let mut decls: Decls = TreeMap::empty();
     for (k, v) in refs.foldl(Vec::new(), |mut acc, k, v| {
         acc.push((k.clone(), v.clone()));
         acc
     }) {
-        let r = ref_info_to_lsp_ref_info(v, decls);
+        let r = ref_info_to_lsp_ref_info(v, decls, parent_decl_info);
         let (info, d) = r.view();
         decls = d.clone();
         out = out.insert(cmp_ref_ident, k, info.clone());
@@ -442,25 +459,17 @@ pub fn find_module_refs(
     allow_simultaneous_binder_use: bool,
 ) -> ModuleRefs {
     let refs = find_references(text, trees);
-    let refs = crate::server::server::references::combine::combine_idents(trees, &refs);
-    let mut refs = crate::server::server::references::combine::dedup_references(
-        &refs,
-        allow_simultaneous_binder_use,
-    );
-    if !local_vars {
-        refs = LArray::from_vec(
-            refs.iter()
-                .filter(|r| {
-                    !matches!(
-                        r.ident().view(),
-                        lean_types::lean::data::lsp::internal::RefIdentView::Fvar { .. }
-                    )
-                })
-                .cloned()
-                .collect(),
-        );
-    }
+    let refs = combine::combine_idents(&combine::aliases(trees), &refs);
+    let refs = combine::dedup_references(&refs, allow_simultaneous_binder_use);
+    module_refs_of(&refs, local_vars)
+}
+
+/// `findModuleRefs`' table of `refs`, with local variables or without them.
+fn module_refs_of(refs: &LArray<Reference>, local_vars: bool) -> ModuleRefs {
+    use lean_types::lean::data::lsp::internal::RefIdentView;
+    let is_local = |r: &&Reference| matches!(r.ident().view(), RefIdentView::Fvar { .. });
     refs.iter()
+        .filter(|r| local_vars || !is_local(r))
         .cloned()
         .fold(TreeMap::empty(), module_refs_add_ref)
 }
@@ -1153,9 +1162,35 @@ pub mod combine {
         })
     }
 
+    /// The variables that the trees say are one, two by two (`FVarAliasInfo`), in the order of `trees.forM (·.visitM' (postNode := …))`.
+    pub fn aliases(trees: &LArray<InfoTree>) -> Vec<[RefIdent; 2]> {
+        use lean_types::lean::elab::info_tree::types::{
+            CommandContextInfoApi, ContextInfoApi, FVarAliasInfoApi,
+        };
+        let mut out = Vec::new();
+        for t in trees.iter() {
+            visit_post(LOption::none(), t, &mut |ci, info| {
+                let InfoView::OfFVarAliasInfo { i: ai } = info.view() else {
+                    return;
+                };
+                let m = crate::env::environment::main_module(ci.to_command_context_info().env());
+                let m = name_to_string(m, true);
+                let var = |id: &lean_types::lean::expr::FVarId| {
+                    RefIdent::fvar(m.clone(), name_to_string(id.name().clone(), true))
+                };
+                out.push([var(ai.id()), var(ai.base_id())]);
+            });
+        }
+        out
+    }
+
     /// `combineIdents.buildIdMap posMap`, as classes: which identifiers are to be one. The definitions of variables are to be what is defined or
-    /// used at the same place, then the `FVarAliasInfo`s of the trees say more.
-    fn build_classes(trees: &LArray<InfoTree>, refs: &LArray<Reference>, pos_map: &Obj) -> Classes {
+    /// used at the same place, then the trees' `aliases` say more.
+    fn build_classes(
+        aliases: &[[RefIdent; 2]],
+        refs: &LArray<Reference>,
+        pos_map: &Obj,
+    ) -> Classes {
         let mut classes = Classes::default();
         for r in refs.iter() {
             if let Some(id) = hm_get(&By::<LspRange>::KEY, pos_map, &r.range().clone().into_obj()) {
@@ -1164,33 +1199,19 @@ pub mod combine {
                 classes.join(id, base);
             }
         }
-        // `trees.forM (·.visitM' (postNode := …))`
-        for t in trees.iter() {
-            visit_post(LOption::none(), t, &mut |ci, info| {
-                use lean_types::lean::elab::info_tree::types::{
-                    CommandContextInfoApi, ContextInfoApi, FVarAliasInfoApi,
-                };
-                use lean_types::lean::environment::EnvironmentHeaderApi;
-                let InfoView::OfFVarAliasInfo { i: ai } = info.view() else {
-                    return;
-                };
-                let env = ci.to_command_context_info().env();
-                let m = crate::env::environment::header(env).main_module().clone();
-                let m = name_to_string(m, true);
-                let mut var = |id: &lean_types::lean::expr::FVarId| {
-                    let id = name_to_string(id.name().clone(), true);
-                    classes.number(&RefIdent::fvar(m.clone(), id))
-                };
-                let (id, base) = (var(ai.id()), var(ai.base_id()));
-                classes.join(id, base);
-            });
+        for alias in aliases {
+            let [id, base] = alias.each_ref().map(|ident| classes.number(ident));
+            classes.join(id, base);
         }
         classes
     }
 
-    /// `combineIdents trees refs`: identifiers that denote the same binder merged into one, the
+    /// `combineIdents trees refs`, `aliases` being the trees': identifiers that denote the same binder merged into one, the
     /// others recorded as aliases.
-    pub fn combine_idents(trees: &LArray<InfoTree>, refs: &LArray<Reference>) -> LArray<Reference> {
+    pub fn combine_idents(
+        aliases: &[[RefIdent; 2]],
+        refs: &LArray<Reference>,
+    ) -> LArray<Reference> {
         let mut pos_map = hm_empty();
         for r in refs.iter() {
             if r.is_binder() {
@@ -1202,7 +1223,7 @@ pub mod combine {
                 );
             }
         }
-        let mut classes = build_classes(trees, refs, &pos_map);
+        let mut classes = build_classes(aliases, refs, &pos_map);
         let combined = refs.iter().map(|r| {
             let id = classes.number(r.ident());
             let Some(best) = classes.best(id) else {
@@ -1263,3 +1284,4 @@ pub mod derived;
 
 #[path = "references/classes.rs"]
 pub mod classes;
+pub mod moved;

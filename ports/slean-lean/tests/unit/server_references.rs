@@ -278,3 +278,58 @@ fn identifiers_that_read_alike_stay_two() {
     assert_eq!([c, d, v, w].map(|x| of(classes.best(x))), [e_itself; 4]);
     assert!(e_itself.is_some() && classes.best(e).is_none());
 }
+
+/// spec 043 FR12: a command below an edit counts its variables on from where the edited commands stop now. Those of the commands above are as
+/// they were, and nobody knows what became of those of the edited commands. A number is one of any size (spec 002 FR35).
+#[test]
+fn variables_below_an_edit_have_other_numbers() {
+    use lean_obj::Nat;
+    use lean_types::init::meta_types::{NameGenerator, NameGeneratorApi as _};
+    use lean_types::init::prelude::{Name, NameApi as _};
+    use slean_lean::server::server::references::moved::Numbers;
+    let generator = |prefix: &str, idx: &str| {
+        let prefix = Name::str(Name::anonymous(), LString::new(prefix));
+        NameGenerator::mk(prefix, Nat::from_decimal(idx.as_bytes()).unwrap())
+    };
+    let numbers = |of: [&str; 3]| {
+        let of = of.map(|idx| generator("_uniq", idx));
+        Numbers::new(of.each_ref()).unwrap()
+    };
+    let is = |numbers: &Numbers, id: &str, now: Option<&str>| {
+        let said = numbers.now(&LString::new(id));
+        assert_eq!(said.as_ref().map(LString::as_str), now, "{id}");
+    };
+    // The edited commands had the numbers 10 to 19, and have 10 to 24 now.
+    let more = numbers(["10", "20", "25"]);
+    for (id, now) in [
+        ("_uniq.9", Some("_uniq.9")),
+        ("_uniq.10", None),
+        ("_uniq.19", None),
+        ("_uniq.20", Some("_uniq.25")),
+        ("_uniq.123", Some("_uniq.128")),
+        // A theorem's proof that's elaborated beside the rest counts below a number of its command's.
+        ("_uniq.20.3", Some("_uniq.25.3")),
+        ("_uniq.19.20", None),
+        ("_uniq.9.20", Some("_uniq.9.20")),
+        // One that a program named itself.
+        ("mine.20", Some("mine.20")),
+        ("_uniq.x", Some("_uniq.x")),
+        ("_uniq", Some("_uniq")),
+        ("_uniqs.20", Some("_uniqs.20")),
+        (
+            "_uniq.18446744073709551616",
+            Some("_uniq.18446744073709551621"),
+        ),
+    ] {
+        is(&more, id, now);
+    }
+    let fewer = numbers(["10", "20", "10"]);
+    is(&fewer, "_uniq.20", Some("_uniq.10"));
+    is(&fewer, "_uniq.31.7", Some("_uniq.21.7"));
+    // Commands that don't count alike.
+    let [a, b] = ["_uniq", "mine"].map(|prefix| generator(prefix, "10"));
+    assert!(Numbers::new([&a, &a, &b]).is_none() && Numbers::new([&a, &b, &a]).is_none());
+    // One that a program among the edited ones has set back, then or now.
+    let less = generator("_uniq", "9");
+    assert!(Numbers::new([&a, &less, &a]).is_none() && Numbers::new([&a, &a, &less]).is_none());
+}

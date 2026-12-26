@@ -407,7 +407,7 @@ number-zero	ports/slean-lean/src/reuse/lean.rs	8
 number-zero	ports/slean-lean/src/reuse/rebase.rs	1
 number-zero	ports/slean-lean/src/server/server/async_list.rs	1
 number-zero	ports/slean-lean/src/server/server/file_worker.rs	3
-number-zero	ports/slean-lean/src/server/server/file_worker/fast_report.rs	2
+number-zero	ports/slean-lean/src/server/server/file_worker/fast_report.rs	1
 number-zero	ports/slean-lean/src/server/server/file_worker/inlay_hints.rs	2
 number-zero	ports/slean-lean/src/server/server/file_worker/request_handling.rs	1
 number-zero	ports/slean-lean/src/server/snapshot_rpc/proof_state.rs	3

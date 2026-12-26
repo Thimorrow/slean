@@ -28,8 +28,9 @@ changes: a number that's given meanwhile is in no entry.
 | `Classes.join` | `ports/slean-lean/src/server/server/references/classes.rs` `Classes::join` | `286f70e4` |
 | `Classes.best`, and that one that's itself is `none` in `ours` | `ports/slean-lean/src/server/server/references/classes.rs` `Classes::best` | `407822dd` |
 | `Classes.firstInLeansOrder` | `ports/slean-lean/src/server/server/references/classes.rs` `Classes::first_in_leans_order` | `8dc62f7e` |
-| `l`: the pairs, in Lean's order | `ports/slean-lean/src/server/server/references.rs` `build_classes` | `7f367114` |
-| what's done with what `ours` says | `ports/slean-lean/src/server/server/references.rs` `combine_idents` | `523a456a` |
+| `l`: the pairs, in Lean's order | `ports/slean-lean/src/server/server/references.rs` `build_classes` | `c743ed7e` |
+| the same: those that the info trees say | `ports/slean-lean/src/server/server/references.rs` `aliases` | `ec189e87` |
+| what's done with what `ours` says | `ports/slean-lean/src/server/server/references.rs` `combine_idents` | `32911e34` |
 -/
 
 open Std
