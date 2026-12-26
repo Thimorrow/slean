@@ -1101,41 +1101,34 @@ pub mod combine {
     // The HashMap-order functions of References.lean (meta-match's share): `combineIdents` and
     // `dedupReferences`, on Lean's exact `Std.HashMap` (bucket layout and iteration order).
 
+    pub(crate) use lean_types::derive::{BEq, Hashable};
     pub(crate) use slean_init::core_data::init::data::to_string::name::name_to_string;
     pub(crate) use slean_rt::containers::hash_map::raw as hm;
-    pub(crate) use slean_rt::containers::key::{Instances, KeyOps};
+    pub(crate) use slean_rt::containers::key::KeyOps;
 
+    pub(crate) use super::classes::Classes;
     pub(crate) use lean_types::Boxed;
-    pub(crate) use lean_types::lean::data::lsp::internal::{RefIdentApi, RefIdentView};
+    pub(crate) use lean_types::lean::data::lsp::internal::RefIdentApi;
     pub(crate) use lean_types::lean::server::references::{Reference, ReferenceApi};
 
-    /// The `BEq`/`Hashable` instances of `RefIdent`.
-    pub(crate) fn ref_ident_ops() -> (Obj, Obj) {
-        (
-            crate::lean_globals::lean::data::lsp::internal::INST_B_EQ_REF_IDENT
-                .get()
-                .clone()
-                .into_obj(),
-            crate::lean_globals::lean::data::lsp::internal::INST_HASHABLE_REF_IDENT
-                .get()
-                .clone()
-                .into_obj(),
-        )
+    /// Keys of the type `K`, by its `Hashable` and `BEq` instances: Lean's, as lean-types derives them.
+    pub(crate) struct By<K>(std::marker::PhantomData<K>);
+
+    impl<K> By<K> {
+        pub(crate) const KEY: By<K> = By(std::marker::PhantomData);
     }
 
-    /// The `BEq`/`Hashable` instances of `Lsp.Range`.
-    pub(crate) fn lsp_range_ops() -> (Obj, Obj) {
-        (
-            crate::lean_globals::lean::data::lsp::basic_aux::INST_B_EQ_RANGE
-                .get()
-                .clone()
-                .into_obj(),
-            crate::lean_globals::lean::data::lsp::basic_aux::INST_HASHABLE_RANGE
-                .get()
-                .clone()
-                .into_obj(),
-        )
+    impl<K: Value + Hashable + BEq> KeyOps for By<K> {
+        fn hash(&self, k: &Obj) -> u64 {
+            K::cast_ref(k).hash()
+        }
+        fn eq(&self, a: &Obj, b: &Obj) -> bool {
+            K::cast_ref(a).beq(K::cast_ref(b))
+        }
     }
+
+    /// `(RefIdent × Option Bool × Lsp.Range)`, the key of `dedupReferences`.
+    type OnePlace = Prod<RefIdent, Prod<LOption<Boxed<bool>>, LspRange>>;
 
     /// `∅ : Std.HashMap α β` (initial capacity 8).
     pub(crate) fn hm_empty() -> Obj {
@@ -1160,53 +1153,15 @@ pub mod combine {
         })
     }
 
-    /// `combineIdents.findCanonicalRepresentative idMap id`.
-    pub(crate) fn find_canonical_representative(ops: &impl KeyOps, id_map: &Obj, id: &Obj) -> Obj {
-        let mut c = id.clone();
-        while let Some(next) = hm_get(ops, id_map, &c) {
-            c = next;
-        }
-        c
-    }
-
-    /// `combineIdents.insertIdMap id baseId` (a poor man's union-find).
-    pub(crate) fn insert_id_map(ops: &impl KeyOps, id_map: Obj, id: &Obj, base_id: &Obj) -> Obj {
-        let id = find_canonical_representative(ops, &id_map, id);
-        let base_id = find_canonical_representative(ops, &id_map, base_id);
-        if !ops.eq(&base_id, &id) {
-            hm_insert(ops, id_map, id, base_id)
-        } else {
-            id_map
-        }
-    }
-
-    /// `RefIdent.fvar m id`.
-    pub(crate) fn ref_ident_fvar(m: LString, id: LString) -> RefIdent {
-        RefIdent::fvar(m, id)
-    }
-
-    /// `combineIdents.buildIdMap posMap`: fvar definitions mapped to the overlapping definitions or
-    /// uses, then the `FVarAliasInfo`s of the trees applied.
-    pub(crate) fn build_id_map(
-        trees: &LArray<InfoTree>,
-        refs: &LArray<Reference>,
-        pos_map: &Obj,
-    ) -> Obj {
-        let (beq, hash) = ref_ident_ops();
-        let ops = Instances {
-            beq: &beq,
-            hash: &hash,
-        };
-        let (rbeq, rhash) = lsp_range_ops();
-        let range_ops = Instances {
-            beq: &rbeq,
-            hash: &rhash,
-        };
-        let mut id_map = hm_empty();
+    /// `combineIdents.buildIdMap posMap`, as classes: which identifiers are to be one. The definitions of variables are to be what is defined or
+    /// used at the same place, then the `FVarAliasInfo`s of the trees say more.
+    fn build_classes(trees: &LArray<InfoTree>, refs: &LArray<Reference>, pos_map: &Obj) -> Classes {
+        let mut classes = Classes::default();
         for r in refs.iter() {
-            let base_id = r.ident().clone().into_obj();
-            if let Some(id) = hm_get(&range_ops, pos_map, &r.range().clone().into_obj()) {
-                id_map = insert_id_map(&ops, id_map, &id, &base_id);
+            if let Some(id) = hm_get(&By::<LspRange>::KEY, pos_map, &r.range().clone().into_obj()) {
+                let id = classes.number(&RefIdent::from_obj(id));
+                let base = classes.number(r.ident());
+                classes.join(id, base);
             }
         }
         // `trees.forM (·.visitM' (postNode := …))`
@@ -1222,165 +1177,41 @@ pub mod combine {
                 let env = ci.to_command_context_info().env();
                 let m = crate::env::environment::header(env).main_module().clone();
                 let m = name_to_string(m, true);
-                let var = |id: &lean_types::lean::expr::FVarId| {
-                    ref_ident_fvar(m.clone(), name_to_string(id.name().clone(), true)).into_obj()
+                let mut var = |id: &lean_types::lean::expr::FVarId| {
+                    let id = name_to_string(id.name().clone(), true);
+                    classes.number(&RefIdent::fvar(m.clone(), id))
                 };
-                // (taken out, so that nobody else holds it and the entry goes into it, not into a copy)
-                let map = std::mem::replace(&mut id_map, Obj::boxed(0));
-                id_map = insert_id_map(&ops, map, &var(ai.id()), &var(ai.base_id()));
+                let (id, base) = (var(ai.id()), var(ai.base_id()));
+                classes.join(id, base);
             });
         }
-        id_map
-    }
-
-    /// `combineIdents.useConstRepresentatives idMap`: every identifier of a class mapped to its
-    /// best representative (a constant when the class has one).
-    pub(crate) fn use_const_representatives(id_map: &Obj) -> Obj {
-        let (beq, hash) = ref_ident_ops();
-        let ops = Instances {
-            beq: &beq,
-            hash: &hash,
-        };
-        let insert_into_class = |classes: Obj, id: &Obj| -> Obj {
-            let representative = find_canonical_representative(&ops, id_map, id);
-            let class = hm_get(&ops, &classes, &representative).unwrap_or_else(hm_empty);
-            // `classesById.erase representative` makes `class` referentially unique.
-            let classes = hm::erase(&ops, classes, &representative);
-            // `HashSet.insert` keeps an existing element.
-            let class = hm::insert(&ops, class, id.clone(), Obj::boxed(0), false);
-            hm_insert(&ops, classes, representative, class)
-        };
-        let mut classes = hm_empty();
-        for (id, base_id) in hm_entries(id_map) {
-            classes = insert_into_class(classes, &id);
-            classes = insert_into_class(classes, &base_id);
-        }
-        let mut r = hm_empty();
-        for (current, class) in hm_entries(&classes) {
-            let members: Vec<Obj> = hm_entries(&class).into_iter().map(|(k, _)| k).collect();
-            let mut best = RefIdent::from_obj(current);
-            for id in &members {
-                let id = RefIdent::cast_ref(id);
-                best = match (best.view(), id.view()) {
-                    (
-                        RefIdentView::Fvar { .. },
-                        RefIdentView::Const {
-                            module_name,
-                            ident_name,
-                        },
-                    ) => RefIdent::r#const(module_name.clone(), ident_name.clone()),
-                    (RefIdentView::Fvar { module_name, id }, _) => {
-                        RefIdent::fvar(module_name.clone(), id.clone())
-                    }
-                    (
-                        RefIdentView::Const {
-                            module_name,
-                            ident_name,
-                        },
-                        _,
-                    ) => RefIdent::r#const(module_name.clone(), ident_name.clone()),
-                    _ => unreachable!(),
-                };
-            }
-            let best = best.into_obj();
-            for id in &members {
-                if !ops.eq(id, &best) {
-                    r = hm_insert(&ops, r, id.clone(), best.clone());
-                }
-            }
-        }
-        r
+        classes
     }
 
     /// `combineIdents trees refs`: identifiers that denote the same binder merged into one, the
     /// others recorded as aliases.
     pub fn combine_idents(trees: &LArray<InfoTree>, refs: &LArray<Reference>) -> LArray<Reference> {
-        let (rbeq, rhash) = lsp_range_ops();
-        let range_ops = Instances {
-            beq: &rbeq,
-            hash: &rhash,
-        };
         let mut pos_map = hm_empty();
         for r in refs.iter() {
             if r.is_binder() {
                 pos_map = hm_insert(
-                    &range_ops,
+                    &By::<LspRange>::KEY,
                     pos_map,
                     r.range().clone().into_obj(),
                     r.ident().clone().into_obj(),
                 );
             }
         }
-        let id_map = use_const_representatives(&build_id_map(trees, refs, &pos_map));
-        let (beq, hash) = ref_ident_ops();
-        let ops = Instances {
-            beq: &beq,
-            hash: &hash,
-        };
-        let mut out = Vec::with_capacity(refs.len());
-        for r in refs.iter() {
-            let id = r.ident().clone().into_obj();
-            if hm::find_entry(&ops, &id_map, &id).is_some() {
-                let canon = RefIdent::from_obj(find_canonical_representative(&ops, &id_map, &id));
-                out.push(
-                    r.clone()
-                        .with_ident(canon)
-                        .with_aliases(LArray::from_vec(vec![r.ident().clone()])),
-                );
-            } else {
-                out.push(r.clone());
-            }
-        }
-        LArray::from_vec(out)
-    }
-
-    /// The `Hashable`/`BEq` of the key `(RefIdent × Option Bool × Lsp.Range)` of `dedupReferences`.
-    pub(crate) struct DedupKeyOps {
-        ident: (Obj, Obj),
-        range: (Obj, Obj),
-    }
-
-    impl DedupKeyOps {
-        fn parts(k: &Obj) -> (&Obj, &Obj, &Obj) {
-            let p = Prod::<Obj, Prod<Obj, Obj>>::cast_ref(k);
-            (p.fst(), p.snd().fst(), p.snd().snd())
-        }
-    }
-
-    pub(crate) fn hash_with(inst: &Obj, k: &Obj) -> u64 {
-        let r = Closure::cast_ref(inst).apply1(k.clone());
-        Boxed::<u64>::cast_ref(&r).get()
-    }
-
-    pub(crate) fn beq_with(inst: &Obj, a: &Obj, b: &Obj) -> bool {
-        Closure::cast_ref(inst).apply2(a.clone(), b.clone()).unbox() == Some(1)
-    }
-
-    /// `hash (o : Option Bool)`: `none ↦ 11`, `some b ↦ mixHash (hash b) 13` (`hash true = 11`,
-    /// `hash false = 13`).
-    pub(crate) fn hash_option_bool(o: &Obj) -> u64 {
-        let o = LOption::<Boxed<bool>>::cast_ref(o);
-        match o.get() {
-            None => 11,
-            Some(b) => slean_base::hash::mix_hash(if b.get() { 11 } else { 13 }, 13),
-        }
-    }
-
-    impl KeyOps for DedupKeyOps {
-        fn hash(&self, k: &Obj) -> u64 {
-            let (id, b, r) = Self::parts(k);
-            let mix = slean_base::hash::mix_hash;
-            mix(
-                hash_with(&self.ident.1, id),
-                mix(hash_option_bool(b), hash_with(&self.range.1, r)),
-            )
-        }
-        fn eq(&self, a: &Obj, b: &Obj) -> bool {
-            let (ia, ba, ra) = Self::parts(a);
-            let (ib, bb, rb) = Self::parts(b);
-            let ob = |x: &Obj| LOption::<Boxed<bool>>::cast_ref(x).get().map(|b| b.get());
-            beq_with(&self.ident.0, ia, ib) && ob(ba) == ob(bb) && beq_with(&self.range.0, ra, rb)
-        }
+        let mut classes = build_classes(trees, refs, &pos_map);
+        let combined = refs.iter().map(|r| {
+            let id = classes.number(r.ident());
+            let Some(best) = classes.best(id) else {
+                return r.clone();
+            };
+            let aliases = LArray::from_vec(vec![r.ident().clone()]);
+            r.clone().with_ident(best.clone()).with_aliases(aliases)
+        });
+        LArray::from_vec(combined.collect())
     }
 
     /// `dedupReferences refs allowSimultaneousBinderUse`: references with the same identifier and
@@ -1389,10 +1220,7 @@ pub mod combine {
         refs: &LArray<Reference>,
         allow_simultaneous_binder_use: bool,
     ) -> LArray<Reference> {
-        let ops = DedupKeyOps {
-            ident: ref_ident_ops(),
-            range: lsp_range_ops(),
-        };
+        let ops = By::<OnePlace>::KEY;
         let mut m = hm_empty();
         for r in refs.iter() {
             let is_binder: LOption<Boxed<bool>> = if allow_simultaneous_binder_use {
@@ -1400,11 +1228,8 @@ pub mod combine {
             } else {
                 LOption::none()
             };
-            let key = Prod::new(
-                r.ident().clone().into_obj(),
-                Prod::new(is_binder.into_obj(), r.range().clone().into_obj()),
-            )
-            .into_obj();
+            let place = Prod::new(is_binder, r.range().clone());
+            let key = OnePlace::new(r.ident().clone(), place).into_obj();
             m = hm::alter(&ops, m, key, |prev| {
                 let Some(prev) = prev.map(Reference::from_obj) else {
                     return Some(r.clone().into_obj());
@@ -1435,3 +1260,6 @@ pub mod combine {
 /// The compiled code of this module's derived instances that no derive writes (spec 002 FR17).
 #[path = "references/derived.rs"]
 pub mod derived;
+
+#[path = "references/classes.rs"]
+pub mod classes;
