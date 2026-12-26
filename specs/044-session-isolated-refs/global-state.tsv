@@ -2685,6 +2685,7 @@ slean-driver	deferred_init::ensure_frontend	DONE	atomic	process	a deferring proc
 slean-driver	deferred_init::ensure_frontend	LOCK	lock	process	a deferring process's own start-up (the watchdog, spec 031 FR124; a program, spec 035 FR33), outside any session
 slean-driver	deferred_init::ensure_frontend	INITIALIZING	thread-local	thread	a flag of this thread, set and cleared around its own work: the frontend's deferred initialization runs on it
 slean-rt-core	startup	INITIALIZER	once	immutable	registered once at start-up, before any session (the watchdog's deferring initializer, spec 031 FR124): the same whatever ran before
+slean-lean	server::server::watchdog	TO_COME	lock	process	the references that the language server's workers have announced, and the questions that wait for them (spec 043 FR12): its watchdog's own state, which runs no session
 slean-lean	server::server::watchdog::ensure_frontend	STARTED	once	process	the language server's watchdog's own state (spec 031 FR124), which runs no session
 slean-driver	crate	SLEAN_BINARY	atomic	immutable	set once at the very start of slean's own `main`, before any session: whether the process is slean's binary, the same whatever ran before
 slean-lean	parser::safe::lams	COLLECTED	thread-local	thread	a set of this thread, made and dropped around one collection of a parser's tokens or kinds (spec 023 FR90)
