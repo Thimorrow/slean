@@ -56,6 +56,9 @@ def right (op a b r : String) : IO Bool := do
   | "div" => two (fun a b => match log2Exact 64 b with | some k => shrMag 64 a k | none => limbsOf β (value β a / value β b)) (· / ·)
   | "mod" => two (fun a b => match log2Exact 64 b with | some k => lowMag 64 a k | none => limbsOf β (value β a % value β b)) (· % ·)
   | "pow" => by_count (fun a e => limbsOf β (powMag 64 a e)) (· ^ ·)
+  | "sqrt" => do
+    let (a, r) := (← limbs! a, ← limbs! r)
+    return sqrt (value β a) == value β r && value β r == Nat.sqrt (value β a)
   | "gcd" => do
     let (a, b, r) := (← limbs! a, ← limbs! b, ← limbs! r)
     return gcdMag 64 Nat.gcd a b == value β r && value β r == Nat.gcd (value β a) (value β b)

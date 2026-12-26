@@ -5,6 +5,7 @@ import BigNumbers.Signs
 import BigNumbers.Gcd
 import BigNumbers.Powers
 import BigNumbers.Decimal
+import BigNumbers.Root
 import BigNumbers.Library
 
 /-!
@@ -22,6 +23,7 @@ functions and hold them to the code (`cargo xtask proof-check`, spec 003 FR35). 
 * `Gcd`: the greatest common divisor's twos.
 * `Powers`: powers, and division by a power of two.
 * `Decimal`: printing and reading.
+* `Root`: the square root.
 * `Library`: functions that Lean defines in Lean, for which compiled code calls the runtime.
 -/
 
@@ -65,3 +67,7 @@ functions and hold them to the code (`cargo xtask proof-check`, spec 003 FR35). 
 #print axioms BigNumbers.log2Exact_right
 #print axioms BigNumbers.shr_div
 #print axioms BigNumbers.low_mod
+#print axioms BigNumbers.rootStep_right
+#print axioms BigNumbers.root_right
+#print axioms BigNumbers.sqrtMag_right
+#print axioms BigNumbers.sqrt_right

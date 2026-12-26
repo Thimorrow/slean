@@ -58,6 +58,7 @@ lean_obj::export! {
     native fn lean_nat_gcd(a: &lean_obj::Nat, b: &lean_obj::Nat) -> lean_obj::Nat = crate::nat::gcd;
     native fn lean_nat_log2(a: &lean_obj::Nat) -> lean_obj::Nat = crate::nat::log2;
     native fn slean_nat_test_bit(m: &lean_obj::Nat, n: &lean_obj::Nat) -> bool = crate::nat::test_bit;
+    native fn slean_nat_sqrt(n: &lean_obj::Nat) -> lean_obj::Nat = crate::nat::sqrt;
     native fn slean_nat_repr(n: &lean_obj::Nat) -> maybe lean_obj::LString = crate::nat::repr;
     native fn slean_slice_to_nat(s: &lean_types::init::data::string::defs::Slice) -> maybe lean_obj::Nat = crate::nat::slice_to_nat;
     native fn slean_slice_to_nat_opt(s: &lean_types::init::data::string::defs::Slice) -> lean_types::Option<lean_obj::Nat> = crate::nat::slice_to_nat_opt;

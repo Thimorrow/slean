@@ -94,7 +94,7 @@ fn gcd_by(a: Vec<u64>, b: Vec<u64>, limits: Limits) -> Vec<u64> {
     }
 }
 
-fn wide(low: u64, high: u64) -> u128 {
+pub(super) fn wide(low: u64, high: u64) -> u128 {
     u128::from(low) | u128::from(high) << 64
 }
 

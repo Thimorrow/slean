@@ -1,5 +1,6 @@
 import BigNumbers.Signs
 import BigNumbers.Decimal
+import BigNumbers.Root
 import Std.Data.String.ToNat
 
 /-!
@@ -13,6 +14,7 @@ has no answer (`none`, a null pointer), Lean's own code runs.
 | here | in the code | as read |
 |---|---|---|
 | `testBit` | `engines/slean-rt/src/nat.rs` `test_bit` | `a88ab985` |
+| `sqrt` | `engines/slean-rt/src/nat.rs` `sqrt` | `2e019409` |
 | `repr` | `engines/slean-rt/src/nat.rs` `repr` | `eaaeafc9` |
 | `digitsOf` | `engines/slean-rt/src/nat.rs` `digits_of` | `3873381c` |
 | `strToNat` | `engines/slean-rt/src/nat.rs` `str_to_nat` | `f040fac2` |
@@ -29,6 +31,23 @@ def testBit (m n : Nat) : Bool := bit 64 (limbsOf (2 ^ 64) m) n
 theorem test_bit_right (m n : Nat) : testBit m n = Nat.testBit m n := by
   obtain ⟨v, s, _⟩ := limbsOf_right (β := 2 ^ 64) (by decide) m
   rw [testBit, bit_right (by decide) s, v]
+
+/-- `sqrt`. -/
+def sqrt (n : Nat) : Nat := sqrtMag 64 (size (2 ^ 64) n) (if n = 0 then 0 else n.log2 + 1) n
+
+/-- **`Nat.sqrt`.** -/
+theorem sqrt_right (n : Nat) : sqrt n = Nat.sqrt n := by
+  by_cases z : n = 0
+  · subst z
+    have : size (2 ^ 64) 0 = 0 := by rw [size]; simp
+    rw [sqrt, this, sqrtMag]
+    rfl
+  · simp only [sqrt, z, ite_false]
+    have low := Nat.log2_self_le z
+    apply sqrtMag_right (by decide) (by simpa using low) Nat.lt_log2_self (by omega)
+    have h := lt_size (β := 2 ^ 64) (by decide) n
+    rw [← Nat.pow_mul] at h
+    exact (Nat.pow_lt_pow_iff_right (by decide)).1 (Nat.lt_of_le_of_lt low h)
 
 /-! ## Printing -/
 

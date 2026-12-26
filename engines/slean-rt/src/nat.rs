@@ -12,7 +12,7 @@ use lean_types::init::data::string::defs::Slice;
 use slean_base::mag::{
     add_mag_into, and_mag_into, bit_length, cmp_mag, divrem_mag, gcd_mag, gcd_words, log2_exact,
     low_mag_into, mul_mag_into, or_mag_into, pow_mag, pow_mag_into, pow_room, shl_mag_into,
-    shl_room, shr_mag_into, sub_mag, sub_mag_into, to_decimal, xor_mag_into,
+    shl_room, shr_mag_into, sqrt_mag_into, sub_mag, sub_mag_into, to_decimal, xor_mag_into,
 };
 use slean_base::number::{Integer, Natural};
 use slean_rt_core::nat::mpz_len;
@@ -455,6 +455,17 @@ pub fn size_in_bytes(a: &Nat) -> usize {
 /// `Nat.testBit m n` (`slean_nat_test_bit`), by the one limb that has the bit. (No number has as many bits as a number that's an object says.)
 pub fn test_bit(m: &Nat, n: &Nat) -> bool {
     n.to_small().is_some_and(|n| m.bit(n))
+}
+
+/// `Nat.sqrt n` (`slean_nat_sqrt`). (A number below zero is less than 2, whose root is itself.)
+pub fn sqrt(n: &Nat) -> Nat {
+    match (n.limbs(), n.to_small()) {
+        (Some(limbs), _) if !n.is_below_zero() => {
+            Nat::written(limbs.len().div_ceil(2), |o| sqrt_mag_into(limbs, o))
+        }
+        (_, Some(n)) => Nat::small(n.isqrt()),
+        _ => n.clone(),
+    }
 }
 
 /// `Nat.reprFast n` (`slean_nat_repr`), for an `n` that a word doesn't hold: Lean has another function for those that one does. (None for a number
@@ -986,6 +997,7 @@ mod tests {
             if n < 9 {
                 tell("pow", nat(&a), e.to_string(), nat(&pow(&a, &Nat::small(e))));
             }
+            tell("sqrt", nat(&a), String::new(), nat(&sqrt(&a)));
             // (one of three with twos that the other hasn't)
             let twos = |r: &mut Random, n: &Nat| shiftl(n, &Nat::small(r.below(3) * r.below(200)));
             let (g, h) = (twos(r, &a), twos(r, &b));
@@ -1070,7 +1082,7 @@ mod tests {
             );
         }
         let (theorems, said) = slean_test_env::tied("big-numbers", &trace);
-        assert!(theorems.len() >= 40, "{theorems:?}");
+        assert!(theorems.len() >= 44, "{theorems:?}");
         println!("{said}");
         assert!(said.ends_with("; 0 differ\n"), "{said}");
     }
