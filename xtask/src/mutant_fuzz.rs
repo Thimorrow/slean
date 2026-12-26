@@ -764,12 +764,26 @@ fn begins_a_message(line: &str) -> bool {
             .any(|k| kind.starts_with(k))
 }
 
-/// The messages of a run, each with all its lines.
+/// Whether what a server says of another version of the file begins with this line.
+fn begins_a_version(line: &str) -> bool {
+    let n = line
+        .strip_prefix("version ")
+        .and_then(|l| l.strip_suffix(':'));
+    n.is_some_and(|n| n.parse::<u64>().is_ok())
+}
+
+/// The messages of a run, each with all its lines, and the line that a version begins with by itself.
 fn whole_messages(said: &str) -> Vec<Vec<&str>> {
     let mut all: Vec<Vec<&str>> = Vec::new();
     for line in said.lines() {
         match all.last_mut() {
-            Some(last) if !begins_a_message(line) => last.push(line),
+            Some(last)
+                if !begins_a_message(line)
+                    && !begins_a_version(line)
+                    && !begins_a_version(last[0]) =>
+            {
+                last.push(line)
+            }
             _ => all.push(vec![line]),
         }
     }
@@ -801,9 +815,12 @@ fn a_limit_apart(reference: &Ran, slean: &Ran) -> bool {
             .find(|(_, m)| is_a_limit(m))
             .map(|(n, _)| n)
     };
-    // Whether the other side comes to a limit at that place, too, if it's further down.
+    // Whether the other side comes to a limit at that place, too, if it's further down (of the same version, where a server says it).
     let as_well = |all: &[Vec<&str>], other: &[Vec<&str>]| {
-        let mut below = other.iter().skip(first);
+        let mut below = other
+            .iter()
+            .skip(first)
+            .take_while(|m| !begins_a_version(m[0]));
         below.any(|m| is_a_limit(m) && place(m) == place(&all[first]))
     };
     match (above(&a), above(&b)) {
@@ -1362,6 +1379,18 @@ mod tests {
         let another = "16:6-16:41: error: failed to prove termination";
         assert_eq!(told(&[nested, limit], &[another, "x"]), apart(false));
         assert!(differs(told(&[nested, "no", &one], &[another, "x"])));
+        // The last message of a version that was typed, behind one that both sides have; the next version comes to that limit on both.
+        let versions = |second: &[&str]| {
+            let all = [&["version 2:", above][..], second, &["version 3:", &one]].concat();
+            all.join("\n")
+        };
+        let typed = |a: &[&str], b: &[&str]| {
+            super::tests::told(says(0, &versions(a)), says(0, &versions(b)))
+        };
+        assert_eq!(typed(&[&one], &[]), apart(false));
+        assert_eq!(typed(&[], &[&one]), apart(false));
+        assert!(differs(typed(&[further], &[])));
+        assert!(differs(typed(&[further, &one], &[&one])));
     }
 
     /// spec 040 FR125: how much was unfolded before a limit of heartbeats ended both sides is no difference; anything else in what `diagnostics`
