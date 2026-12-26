@@ -9,7 +9,7 @@ use archive::*;
 /// spec 031 FR18: an unpacked archive's shared libraries (versioned too), static libraries,
 /// object files (a module's too, whose name ends otherwise) and programs (of any system, whatever their names) are removed, and so
 /// is the trace by which slean would take the C of a module for its own; nothing else is (the text files Lake
-/// writes beside a library, its `.hash` and `.rsp`, included; its `.trace` stands under another name, where nothing that slean makes writes one), a
+/// writes beside a library, its `.hash` and `.rsp`, included; its `.trace` stands under another name, where nothing that slean makes writes one, or is gone where that name is too long for the disk), a
 /// symbolic link is removed without following it, and the marker records the URL.
 #[cfg(unix)]
 #[test]
@@ -50,6 +50,9 @@ fn unpacked_archives_lose_their_native_binaries() {
     for f in recorded {
         write(&dir.join(format!("{f}.trace")));
     }
+    // One whose name is as long as a name may be with its `.trace`: there's no room for more, and the archive is unpacked all the same.
+    let longest = format!("lib/lib{}.so.trace", "n".repeat(255 - 3 - 3 - 6));
+    write(&dir.join(&longest));
     // Programs: Linux's, macOS's (one architecture, two) and Windows'; not a script, nor an empty file.
     let programs: [(&str, &[u8]); 4] = [
         ("bin/tool", b"\x7fELF\x02\x01"),
@@ -91,6 +94,7 @@ fn unpacked_archives_lose_their_native_binaries() {
         );
         assert!(!is_native_binary(&at.to_string_lossy()));
     }
+    assert!(!dir.join(&longest).exists());
     assert!(std::fs::symlink_metadata(dir.join("lib/libsys.so")).is_err());
     assert!(outside.join("libsystem.so").exists());
     let marker = || std::fs::read_to_string(dir.join(ARCHIVE_MARKER)).unwrap();

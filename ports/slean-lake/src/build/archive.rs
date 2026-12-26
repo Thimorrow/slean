@@ -70,8 +70,8 @@ fn is_program(file: &std::path::Path) -> std::io::Result<bool> {
 /// ([`is_native_binary`]) or by its first bytes ([`is_program`]), so that none of the archive's native code is ever loaded,
 /// linked or run: Lake rebuilds what it needs from the package's sources. Symbolic links are removed
 /// themselves, never followed. So is the trace of a module's C (`<module>.c.trace`), by which slean takes C for what
-/// it made of the module's source itself: an archive's is none. The trace of a binary is kept ([`record_of`]). The count of the binaries
-/// removed.
+/// it made of the module's source itself: an archive's is none. The trace of a binary is kept ([`record_of`]), where its new name fits.
+/// The count of the binaries removed.
 pub fn strip_native(dir: &std::path::Path) -> std::io::Result<usize> {
     let mut removed = 0;
     let mut stack = vec![dir.to_path_buf()];
@@ -89,7 +89,10 @@ pub fn strip_native(dir: &std::path::Path) -> std::io::Result<usize> {
             if let Some(native) = native {
                 let to = record_of(&path.with_file_name(native));
                 slean_base::observe::mutate("write", &to);
-                slean_base::replace::place(&path, &to)?;
+                // (a name that's too long for the disk with the few bytes more: what loads that library is built here, then)
+                if slean_base::replace::place(&path, &to).is_err() {
+                    std::fs::remove_file(&path)?;
+                }
                 continue;
             }
             let is_native = is_native_binary(&name) || (ty.is_file() && is_program(&path)?);
