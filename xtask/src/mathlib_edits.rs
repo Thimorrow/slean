@@ -64,9 +64,12 @@ pub fn run_cmd(args: impl Iterator<Item = String>) -> Result<(), String> {
     let _ = std::fs::remove_dir_all(&scratch);
     let work = crate::oracle::work_dir(None);
     let (sources, built) = (work.join("src/mathlib4"), work.join("mathlib-modules"));
+    // (the third is a link to the first, by its whole path. In a copy from another machine it leads nowhere, and stock Lake finds that out once
+    // slean has built all of Mathlib: Dec 26.)
     for (dir, what) in [
         (sources.join(".lake/packages"), "packages"),
         (built.join(".lake/build"), "stock build"),
+        (built.join(".lake/packages"), "packages of the stock build"),
     ] {
         if !dir.is_dir() {
             return Err(format!(

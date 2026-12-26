@@ -1055,6 +1055,36 @@ struct Case {
     waits: bool,
 }
 
+/// Whether something in `text` sleeps, so that what's said may go by who wakes first. (Lean's `task_test_io.lean` has three tasks that sleep one,
+/// two and three milliseconds, and says which was first. Dec 26: beside 170 others stock Lean itself named another one in 5 runs of 200,
+/// and slean in 40.) Such a case is asked again where the two differ, five times in all.
+fn goes_by_the_clock(text: &str) -> bool {
+    ["dbgSleep", "IO.sleep"].iter().any(|s| text.contains(s))
+}
+
+/// `first`, what comparing the two on `text` came to; but where they said something else, both to their end, and it may go by the clock, they're
+/// asked again, up to four times, until they agree. (Nothing excuses a crash of slean's, nor that it doesn't come to an end: one that comes now
+/// and then is one all the same.)
+fn again_by_the_clock(
+    text: &str,
+    first: Verdict,
+    ask: impl Fn() -> Result<Verdict, String>,
+) -> Result<Verdict, String> {
+    let mut answer = first;
+    for _ in 0..4 {
+        let both_ended =
+            matches!(&answer, Verdict::Different { slean, .. } if matches!(slean.0, End::Code(_)));
+        if !both_ended || !goes_by_the_clock(text) {
+            break;
+        }
+        answer = match ask()? {
+            Verdict::Same => Verdict::Varies,
+            other => other,
+        };
+    }
+    Ok(answer)
+}
+
 /// Case `k` of `seed`.
 fn case(sources: &[(String, String)], seed: u64, k: u64) -> Case {
     let mut rng = Random::of_case(seed, k);
@@ -1163,7 +1193,8 @@ pub fn run_cmd(args: impl Iterator<Item = String>) -> Result<(), String> {
             true => side.typed(&dir, &c.file, &[&c.text, &c.mutant, &c.text], c.waits, t),
             false => side.run(&dir, &c.file, t),
         };
-        let verdict = match compare(timeout, |t| says(&sides[0], t), |t| says(&sides[1], t))? {
+        let ask = || compare(timeout, |t| says(&sides[0], t), |t| says(&sides[1], t));
+        let verdict = match again_by_the_clock(&c.mutant, ask()?, ask)? {
             Verdict::Different { reference, slean }
                 if is_known(&c.file, &c.edit, &reference, &slean) =>
             {
@@ -1201,7 +1232,9 @@ pub fn run_cmd(args: impl Iterator<Item = String>) -> Result<(), String> {
             Verdict::Same | Verdict::Different { .. } => continue,
             Verdict::Unfinished => "the reference did not finish it",
             Verdict::Crashed(last) => &format!("the reference crashed: {last}"),
-            Verdict::Varies => "the reference says something else each time",
+            Verdict::Varies => {
+                "the reference says something else each time, or who comes first goes by the clock"
+            }
             Verdict::Heartbeats { only_slean: true } => "only slean comes to a limit of heartbeats",
             Verdict::Heartbeats { .. } => "a limit of heartbeats is reached elsewhere",
             Verdict::Known => "slean does something else, which is known of this file (`KNOWN`)",
@@ -1613,6 +1646,43 @@ mod tests {
     }
 
     const TEXT: &str = "import Lean\n/-! text\nin two lines -/\ntheorem t : 1 = 1 := by\n  rfl\n\ndef f (α : Type) : Nat → Nat\n  | 0 => 12\n  | n + 1 => f α n\n#eval f Nat 3\n";
+
+    /// spec 040 FR125: what goes by who wakes first is asked again; nothing else is.
+    #[test]
+    fn what_sleeps_goes_by_the_clock() {
+        let race = "#eval IO.waitAny [Task.spawn fun _ => dbgSleep 1 fun _ => \"C\"]";
+        assert!(super::goes_by_the_clock(race));
+        assert!(super::goes_by_the_clock("#eval IO.sleep 10"));
+        assert!(!super::goes_by_the_clock("theorem sleep : True := trivial"));
+        let apart = |slean: Ran| Verdict::Different {
+            reference: says(0, "C"),
+            slean,
+        };
+        let asked = std::cell::Cell::new(0);
+        let then = |answers: &'static [bool]| {
+            asked.set(0);
+            let asked = &asked;
+            move || {
+                asked.set(asked.get() + 1);
+                Ok(match answers[asked.get() - 1] {
+                    true => Verdict::Same,
+                    false => apart(says(0, "B")),
+                })
+            }
+        };
+        let again = |text, first, answers| again_by_the_clock(text, first, then(answers)).unwrap();
+        let late = again(race, apart(says(0, "B")), &[false, false, true]);
+        assert_eq!((late, asked.get()), (Verdict::Varies, 3));
+        assert!(differs(again(race, apart(says(0, "B")), &[false; 4])));
+        assert_eq!(asked.get(), 4);
+        // (a crash, or a run without an end, is one however often the next is right; and so is what nothing sleeps in)
+        for ended in [(End::Crash, "x".to_string()), never()] {
+            assert!(differs(again(race, apart(ended), &[true; 4])));
+            assert_eq!(asked.get(), 0);
+        }
+        assert!(differs(again("#eval 1", apart(says(0, "B")), &[true; 4])));
+        assert_eq!(asked.get(), 0);
+    }
 
     /// spec 040 FR125: case `k` of a seed is always the same edit, and each kind of edit is made.
     #[test]

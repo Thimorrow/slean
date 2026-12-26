@@ -964,6 +964,11 @@ pub(crate) fn found_in(record: &[u8], by: &str) -> Vec<(String, Said)> {
     found.map(said).collect()
 }
 
+/// Whether `found` is right, and so nothing has to run: of the numbers `asked`, where some were given.
+fn answers(found: &Found, asked: Option<u64>) -> bool {
+    found.right && asked.is_none_or(|n| found.seed == Some(n))
+}
+
 /// The checks that `flags` name one by one (`--row`), each with its random numbers if they're given (`--seed`, after it).
 fn named(
     flags: &[(String, Option<String>)],
@@ -994,6 +999,15 @@ fn named(
             }
             _ => {}
         }
+    }
+    let takes_one = |(_, row, ..): &&(Lane, String, u64, Option<u64>)| row.contains("{seed}");
+    let has_one = |(.., seed): &(Lane, String, u64, Option<u64>)| seed.is_some();
+    if let Some((_, row, ..)) = named.iter().filter(takes_one).find(|r| !has_one(r))
+        && named.iter().any(has_one)
+    {
+        return Err(format!(
+            "full-check: {row} takes a --seed, too, and has none: the numbers are those of the --row before them alone"
+        ));
     }
     Ok(named)
 }
@@ -1898,6 +1912,7 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
     };
     let record = Mutex::new(record);
     let was = |row: &str| record.lock().unwrap().found.get(row).cloned();
+    let answers = |row: &str, f: &Found| answers(f, places.seeds.get(row).copied());
     let tell = |row: &str, found: Found| -> Result<(), String> {
         if let Some(Err(changed)) = files.as_ref().map(crate::tcb::Files::are_the_same) {
             return Err(format!(
@@ -1931,7 +1946,7 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
                 s.spawn(move || {
                     for row in rows {
                         let before = was(row.0);
-                        if !before.as_ref().is_some_and(|f| f.right) {
+                        if !before.as_ref().is_some_and(|f| answers(row.0, f)) {
                             let before = before.as_ref();
                             tell(row.0, check(root, places, row, before, cpus, logs))?;
                         }
@@ -1949,7 +1964,7 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         for lane in [Lean, Lake, Code, Alone] {
             for row in of(lane) {
                 let before = was(row.0);
-                if before.as_ref().is_some_and(|f| f.right) {
+                if before.as_ref().is_some_and(|f| answers(row.0, f)) {
                     continue;
                 }
                 let mut found = check(&root, &places, row, before.as_ref(), None, &logs);
@@ -2138,6 +2153,16 @@ mod tests {
                 .contains("no line of the table: lint")
         );
         assert!(ask("--row|lints|--seed|3").unwrap_err().contains("--seed"));
+        // (Dec 26: `--row A --row B --seed N` had asked A with a number of its own, and "right" was told of N.)
+        let other = "oracle options --slean {lean} --seed {seed}";
+        let one_of_two = ask(&format!("--row|{other}|--row|{fuzz}|--seed|17"));
+        assert!(one_of_two.unwrap_err().contains(other));
+        let both = format!("--row|{other}|--seed|17|--row|{fuzz}|--seed|17");
+        assert_eq!(ask(&both).unwrap().len(), 2);
+        assert_eq!(
+            ask(&format!("--row|{other}|--row|{fuzz}")).unwrap().len(),
+            2
+        );
         assert!(ask("--seed|3").is_err());
         assert_eq!(ask("--again").unwrap(), vec![]);
     }
