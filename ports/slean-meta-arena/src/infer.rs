@@ -8,7 +8,7 @@ use crate::ctx::{Effects, UnkeyedReads};
 use crate::facts::{Answer, Asked, FactKey, Meter, Unkeyed};
 use crate::{ArenaCtx, Checker, R, Throw};
 use slean_term::decl::ConstantInfo;
-use slean_term::{ExprId, ExprView, NameId, Terms as _, TermsMut as _};
+use slean_term::{ExprId, ExprView, LevelId, NameId, Terms as _, TermsMut as _};
 
 /// `inferType e` (`inferTypeImp`: a frame of Meta's recursion, under `withInferTypeConfig`: at least
 /// `default` transparency, `all` staying `all`, with every reduction and structure eta on).
@@ -203,15 +203,114 @@ fn takes_names<C: ArenaCtx>(chk: &Checker<'_, C>, e: ExprId) -> bool {
     )
 }
 
-/// `forallBoundedTelescope (← inferType aux) numAlts`'s variables (`reduceMatcher?`'s
-/// alternatives, named by the generator): the telescope's own, outside any local context.
-pub fn matcher_alternatives<C: ArenaCtx>(
+/// `forallBoundedTelescope (← inferType aux) numAlts`'s variables (`reduceMatcher?`'s alternatives, named by the generator), `aux`
+/// the matcher's `value` at `levels` applied to `prefix`: the telescope's own, outside any local context.
+pub(crate) fn matcher_alternatives<C: ArenaCtx>(
     chk: &mut Checker<'_, C>,
-    aux: ExprId,
+    value: ExprId,
+    levels: (&[NameId], &[LevelId]),
+    prefix: &[ExprId],
     num_alts: usize,
 ) -> R<Vec<ExprId>> {
-    let ty = infer_type(chk, aux)?;
+    let ty = if at_new_levels(chk, value, levels.1, prefix.len()) {
+        // `inferType` of the application, which has a metavariable: `inferAppType`, and `Meta`'s cache has no place for it.
+        let cfg = crate::defeq::infer_type_config(chk.ctx.config());
+        chk.with_inc_rec_depth(|chk| {
+            C::with_config(chk, cfg, |chk| {
+                chk.ctx
+                    .called(crate::beats::INFER + crate::beats::INFER_PART);
+                let ty = type_at_levels(chk, value, levels)?;
+                crate::typing::applied(chk, value, ty, prefix)
+            })
+        })?
+    } else {
+        let value = chk.instantiate_level_params(value, levels.0, levels.1);
+        let aux = chk.st.mk_apps(value, prefix);
+        infer_type(chk, aux)?
+    };
     crate::assign::forall_bounded_telescope(chk, ty, num_alts, |_, xs, _| Ok(xs.to_vec()))
+}
+
+/// Whether the universe parameters of `value` get a metavariable each, without a value, no two the same, as a theorem's that `simp`
+/// tries, where `value` is a `fun` of `n` arguments or more; and nobody sees the steps of an inference.
+fn at_new_levels<C: ArenaCtx>(
+    chk: &mut Checker<'_, C>,
+    value: ExprId,
+    levels: &[LevelId],
+    n: usize,
+) -> bool {
+    let open = |&l: &LevelId| {
+        let is_mvar = matches!(chk.st.level_view(l), slean_term::LevelView::MVar(_));
+        is_mvar && {
+            crate::ensure_level_mvar(chk, l);
+            chk.ctx.mctx().level_value(l).is_none()
+        }
+    };
+    let twice = (1..levels.len()).any(|i| levels[..i].contains(&levels[i]));
+    if levels.is_empty() || twice || !levels.iter().all(open) {
+        return false;
+    }
+    let mut body = value;
+    let mut takes = || match chk.st.expr_view(body) {
+        ExprView::Lam(_, _, b, _) => {
+            body = b;
+            true
+        }
+        _ => false,
+    };
+    (0..n).all(|_| takes()) && chk.ctx.cache_infer_type() && !chk.shows_steps()
+}
+
+/// `inferType` of the closed `value` at `levels`, [`at_new_levels`]: `Meta` infers it anew each time. A metavariable without a value
+/// is to that what a parameter is: a name for a level, which nothing in an inference assigns. (Only which of two comes first in a
+/// sum goes by the names, so a type with a sum isn't kept.) So it's done once, for the type at the parameters, and for what it
+/// takes.
+fn type_at_levels<C: ArenaCtx>(
+    chk: &mut Checker<'_, C>,
+    value: ExprId,
+    (params, levels): (&[NameId], &[LevelId]),
+) -> R<ExprId> {
+    let key = FactKey::typing_at_levels(chk, value);
+    if let Some(k) = chk.facts.find(Asked::Type, key)
+        && chk.fits(k.took.frames())
+    {
+        chk.take_again(k.took, true, true)?;
+        chk.recheck(Asked::Type, key, |chk| infer_type(chk, value));
+        return Ok(chk.instantiate_level_params(k.value, params, levels));
+    }
+    let at = chk.instantiate_level_params(value, params, levels);
+    let state = chk.ctx.reduction_generation();
+    let m = chk.meter();
+    let (r, frames) = chk.count_frames(|chk| infer_type(chk, at));
+    let r = r?;
+    if chk.ctx.reduction_generation() != state {
+        return Ok(r);
+    }
+    let again = chk.effects_since(&m).1;
+    let answer = chk.answer(&m, (), again, frames, Unkeyed::All);
+    if let Ok(ty) = chk.knowing_nothing(|chk| infer_type(chk, value))
+        && has_plain_levels(chk, ty)
+        && chk.instantiate_level_params(ty, params, levels) == r
+    {
+        chk.facts.keep(Asked::Type, key, answer.map(|()| ty), false);
+    }
+    Ok(r)
+}
+
+/// Whether each universe in `e` is a parameter, perhaps with a number added, or has none.
+pub(crate) fn has_plain_levels<C: crate::ReduceCtx>(chk: &Checker<'_, C>, e: ExprId) -> bool {
+    use slean_kernel::level::LevelOps as _;
+    use slean_term::LevelView;
+    let st = &chk.st;
+    let plain = |&l: &LevelId| {
+        !st.level(l).has_param() || matches!(st.level_view(st.to_offset(l).0), LevelView::Param(_))
+    };
+    let other = |e| match st.expr_view(e) {
+        ExprView::Sort(l) => !plain(&l),
+        ExprView::Const(_, ls) => !st.levels(ls).iter().all(plain),
+        _ => false,
+    };
+    !slean_kernel::walk::find(st, e, |_, n| n.has_level_param(), other)
 }
 
 /// The engine's own `inferType` cache, in front of Meta's, which is asked before a type is worked out
