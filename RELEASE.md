@@ -129,7 +129,7 @@ GitHub runs the release workflows and nothing else (`FR37`): `release cut` dispa
    ```
 1b. Gate the Linux archive (Track B, step 3), in a clean checkout of its commit, with stock Lean of its version in `$STOCK`. The checks may run side by side, on a machine that does nothing else:
    ```bash
-   for check in stock-leanchecker soundness-corpus errors-alone own-files lean-tests; do
+   for check in stock-leanchecker soundness-corpus errors-alone own-files training lean-tests; do
      cargo xtask release gate "$ARCHIVE" --checks $check --stock "$STOCK" --out target/slean-gate/$check
    done
    cargo xtask release gate --merge target/slean-gate --tag "$TAG" --commit "$(git rev-parse HEAD)"

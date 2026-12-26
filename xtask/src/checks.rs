@@ -450,7 +450,7 @@ pub(crate) const TABLE: Table = &[
     ("perf --costs --slean {lean}", Full(Alone, 4, Cycle)),
     (
         "op-bench --costs --toolchain {toolchain}",
-        Full(Alone, 4, Cycle),
+        Full(Alone, 7, Cycle),
     ),
     // What the full check does not run.
     (

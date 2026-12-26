@@ -4653,7 +4653,7 @@ fn llvm_release_name(version: &str, os: &str, arch: &str) -> Result<String, Stri
 }
 
 /// The flags of `release`'s subcommands that take a value.
-const FLAGS: [&str; 35] = [
+const FLAGS: [&str; 36] = [
     "tag",
     "main",
     "repair",
@@ -4679,6 +4679,7 @@ const FLAGS: [&str; 35] = [
     "notes",
     "checks",
     "shard",
+    "untrained",
     "merge",
     "published",
     "starter-test",
