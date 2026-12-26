@@ -1070,7 +1070,8 @@ mod tests {
         program(&cuts, "head -c 40 | \"$@\"");
         worker.store.by = Some(cuts.display().to_string());
         let more = |s: &mut State| Ok(s.told.insert("and this".into()));
-        assert!(worker.store.change(more).unwrap_err().contains("cut off"));
+        let why = worker.store.change(more).unwrap_err();
+        assert!(why.contains("cut off"), "{why}");
         assert!(
             worker
                 .store
@@ -1085,9 +1086,7 @@ mod tests {
     /// Writes a program of the shell's.
     #[cfg(unix)]
     fn program(at: &Path, does: &str) {
-        std::fs::write(at, format!("#!/bin/sh\n{does}\n")).unwrap();
-        let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
-        std::fs::set_permissions(at, mode).unwrap();
+        slean_test_env::script(at, &format!("#!/bin/sh\n{does}\n"));
     }
 
     /// spec 004 FR89: a check whose runs end without a word the second time on one commit isn't what it was the first time.
