@@ -712,6 +712,51 @@ impl Record {
     }
 }
 
+/// What an earlier run said of some checks, taken out of the records of a commit until the next one has been read ([`forget`]).
+pub(crate) struct Forgotten(Vec<(bool, String, Found)>);
+
+/// Takes what's said of `rows` out of the records of `commit` that lie here ([`found_in`]). What random numbers found stays there for a check that's given none: it's
+/// asked with the same ones (`--again`).
+pub(crate) fn forget(
+    root: &Path,
+    commit: &str,
+    rows: &[(String, Option<u64>)],
+) -> Result<Forgotten, String> {
+    let mut taken = vec![];
+    for landing in [false, true] {
+        let Some(mut record) = Record::of_file(&Record::at(root, commit, landing), commit) else {
+            continue;
+        };
+        let goes = |row: &str, f: &Found| {
+            let mut asked = rows.iter().filter(|(r, _)| *r == without_counting(row));
+            asked.any(|(_, seed)| seed.is_some() || f.right || f.seed.is_none())
+        };
+        let all = std::mem::take(&mut record.found);
+        let (goes, stays): (Vec<_>, Vec<_>) = all.into_iter().partition(|(row, f)| goes(row, f));
+        record.found = stays.into_iter().collect();
+        if !goes.is_empty() {
+            record.write(root)?;
+        }
+        taken.extend(goes.into_iter().map(|(row, f)| (landing, row, f)));
+    }
+    Ok(Forgotten(taken))
+}
+
+impl Forgotten {
+    /// Puts back what nobody has said anything of since: an answer that a commit has isn't lost by a run that ended before it had one.
+    pub(crate) fn put_back(self, root: &Path, commit: &str) -> Result<(), String> {
+        for (landing, row, f) in self.0 {
+            let mut record = Record::read(root, commit, landing);
+            let is_it = |r: &String| without_counting(r) == without_counting(&row);
+            if !record.found.keys().any(is_it) {
+                record.found.insert(row, f);
+                record.write(root)?;
+            }
+        }
+        Ok(())
+    }
+}
+
 /// spec 004 FR79: an error unless each check that a landing waits for was right on `commit`, on this machine or on another whose record
 /// lies here, or it's another than `base` in documentation alone. A check that was wrong is right once it was right alone.
 pub(crate) fn right(root: &Path, base: &str, commit: &str) -> Result<(), String> {
