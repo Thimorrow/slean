@@ -2783,10 +2783,13 @@ mod tests {
         let second = release(&next, &format!("\"{answers}\""));
         let there = BTreeSet::from([first.clone()]);
         let says = |commit: &str| as_its_twin(&w, commit, &there);
-        // each line of what's a release's own is one of the table (a branch whose official Lean writes no exports has none for them)
-        let is_there = |row: &str| TABLE.iter().any(|(line, _)| *line == row);
+        // each line of what's a release's own is one that a release waits for (a branch whose official Lean writes no exports runs none for them)
+        let is_there = |row: &str| rows(|when| when != Main).any(|(_, listed, _)| listed == row);
         let (own, gone): (Vec<&str>, Vec<&str>) = OF_ITS_OWN.iter().partition(|r| is_there(r));
-        assert!(gone.is_empty() || gone == ["export-diff"] && !is_there("oracle arena"));
+        // (nor does the arena run there, whose files are exports)
+        let is_an_arena = |(_, listed, _): (_, &str, _)| listed.starts_with("oracle arena ");
+        let has_exports = rows(|when| when != Main).any(is_an_arena);
+        assert!(gone.is_empty() || gone == ["export-diff"] && !has_exports);
         let own: Vec<(&str, bool)> = own.into_iter().map(|row| (row, true)).collect();
         let e = says(&second).unwrap_err();
         let all = format!("{} place(s)", own.len());
