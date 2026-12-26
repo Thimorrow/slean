@@ -1329,6 +1329,7 @@ fn read_code_of_mod(m: Name, by: Option<(Asks, Takes)>) -> Result<Parts, IoError
             }
             return crate::env::pack_read::read(&held, true, usize::MAX);
         }
+        Some(Found::Other(own)) => return Err(crate::env::pack_read::made_by_another(&own)),
         _ if !on_disk(&ir_sig_file) => return Ok(LArray::new()),
         _ => {}
     }

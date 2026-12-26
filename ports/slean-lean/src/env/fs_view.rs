@@ -412,6 +412,21 @@ impl slean_pack::held::View for Import {
         let there = exists(path);
         there.then(|| slean_pack::held::Now.start(&resolve_path(path)))?
     }
+    fn says_another(&self, path: &Path) -> Option<bool> {
+        use slean_olean_abi::valid_cache::{NO_DIGEST, Policy, known, note};
+        let id = file_id(path)?;
+        if known(&id, Policy::NOT_ANOTHER_S) {
+            return Some(false);
+        }
+        let path = resolve_path(path);
+        // (before it's read)
+        let told = slean_olean::file::told(&path, &id);
+        let says = slean_pack::held::Now.says_another(&path);
+        if says == Some(false) && told.lasts() {
+            note(&id, Policy::NOT_ANOTHER_S, &NO_DIGEST);
+        }
+        says
+    }
 }
 
 /// What the file at `path` is (`slean_pack::held::is`), as that import sees it: a module of a package's pack has none.
