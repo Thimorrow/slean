@@ -47,6 +47,7 @@ mod env_pack_read;
 mod env_raw_fields;
 mod env_session_base;
 mod env_session_registries;
+mod env_tables_of_files;
 mod env_where_a_module_is;
 mod grind_pool_safety;
 mod kernel_codec;

@@ -49,6 +49,8 @@ pub(crate) const fn simp_lemmas(same: fn(&Obj, &Obj) -> bool) -> Kind {
             match SimpEntry::cast_ref(e).view() {
                 SimpEntryView::Thm { a0: t } => {
                     let o = t.origin().clone();
+                    // (`h` takes out `← h` just as well, but where an import has both, `← h` finds `h` among the names of the finished table,
+                    // whichever came first: so that's asked of the whole table, never of a module by itself)
                     place.may_take_out = matches!(o.view(), OriginView::Decl { inv: true, .. });
                     place.map = Some((0, o.key_hash(), o.into_obj(), Obj::boxed(0)));
                     place.tree = Some((t.post().into(), t.keys().clone(), t.clone().into_obj()));
