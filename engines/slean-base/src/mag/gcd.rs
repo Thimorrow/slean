@@ -6,7 +6,7 @@
 //!   ([`gcd_words`]), and a second number of one limb one pass over the first before that
 //!   ([`gcd_by_limb`]);
 //! - two numbers of up to [`Limits::half_gcd`] limbs take Lehmer's algorithm, quadratic, about 64
-//!   bits of both a step ([`lehmer_simulate`]);
+//!   bits of both a step ([`lehmer_simulate`]), which `proofs/big-numbers` proves (`Lehmer.lean`);
 //! - longer ones are first brought down by half-gcds ([`half_gcd`]) over [`mul_mag`]: Schönhage's
 //!   algorithm (N. Möller, "On Schönhage's algorithm and subquadratic integer GCD computation",
 //!   Mathematics of Computation 77, 2008).
@@ -217,9 +217,13 @@ fn lehmer_step(
     } else {
         lin_comb_into(y, v0, x, u0, nx) && lin_comb_into(x, u1, y, v1, ny)
     };
-    // Collins' condition makes them two remainders in a row. Were it wrong, a full division
-    // would be made instead.
-    if !whole || cmp_mag(nx, ny) == Ord::Less {
+    // Collins' condition makes them two remainders in a row, each smaller than the one it takes the place of. Were it wrong, a full division
+    // would be made instead (and the loop of `gcd_by` ends, as both numbers get smaller in every step).
+    if !whole
+        || cmp_mag(nx, ny) == Ord::Less
+        || cmp_mag(nx, x) != Ord::Less
+        || cmp_mag(ny, y) != Ord::Less
+    {
         debug_assert!(false, "Lehmer's steps are remainders, the larger first");
         return None;
     }

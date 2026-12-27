@@ -5,8 +5,8 @@ import BigNumbers.Shifts
 
 `gcd_mag` takes the twos out of both numbers first, as GMP does, and gives the smaller power of two back at the end. Two words, or two pairs of them,
 take differences and shifts, and a number and one limb what's left of the number by the limb's odd part, the remainder or the exact remainder
-(`Rest`, which `restByLimb_right` in `Exact.lean` proves of them). What it asks for longer odd numbers, `gcd_by`, is taken here for their `Nat.gcd`
-(Lehmer's steps and half-gcds are each a matrix of determinant ±1, as `mag/gcd.rs` says).
+(`Rest`, which `restByLimb_right` in `Exact.lean` proves of them). What it asks for longer odd numbers, `gcd_by`, is taken here for their `Nat.gcd`,
+and `Lehmer.lean` proves it (`gcdMag_lehmer`, with the half-gcds' rounds taken there).
 
 | here | in the code | as read |
 |---|---|---|
