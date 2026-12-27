@@ -13,7 +13,7 @@ equal: `addMag_normal` and `shlMag_normal` say so of sums and shifts to the left
 
 | here | in the code | as read |
 |---|---|---|
-| `Held` | `engines/slean-rt/src/nat.rs` `mag` | `37a96891` |
+| `Held` | `engines/slean-rt/src/nat.rs` `mag` | `a77b568b` |
 | `addMag` | `engines/slean-rt/src/nat.rs` `big_add` | `a0e10dc5` |
 | `addMag`: with 1 | `engines/slean-rt/src/nat.rs` `big_succ` | `dba3105c` |
 | `natSub` | `engines/slean-rt/src/nat.rs` `big_sub` | `6ac69b09` |
@@ -22,7 +22,7 @@ equal: `addMag_normal` and `shlMag_normal` say so of sums and shifts to the left
 | `xorMag` | `engines/slean-rt/src/nat.rs` `big_xor` | `ab8e8fd9` |
 | `shlMag` | `engines/slean-rt/src/nat.rs` `shiftl` | `94e4ae03` |
 | `shrMag` | `engines/slean-rt/src/nat.rs` `big_shiftr` | `552d7342` |
-| `Held`, with a sign | `engines/slean-rt/src/nat.rs` `signed_mag` | `b31909b3` |
+| `Held`, with a sign | `engines/slean-rt/src/nat.rs` `signed_mag` | `22da33da` |
 | `intNeg_right` | `engines/slean-rt/src/nat.rs` `int_big_neg` | `53bf77f2` |
 | `intSum` | `engines/slean-rt/src/nat.rs` `int_sum` | `1cef66ca` |
 | `intSum` | `engines/slean-rt/src/nat.rs` `int_big_add` | `a21609de` |

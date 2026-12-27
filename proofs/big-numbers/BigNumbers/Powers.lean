@@ -12,10 +12,9 @@ is a shift to the right, and its remainder the bits below. `mul_mag` is taken he
 | `powMag` | `engines/slean-base/src/mag.rs` `pow_mag` | `5c5222d7` |
 | `pow_room_right` | `engines/slean-base/src/mag.rs` `pow_room` | `b4d11747` |
 | `log2Exact` | `engines/slean-base/src/mag.rs` `log2_exact` | `19c5a6b9` |
-| `lowMag` | `engines/slean-base/src/mag.rs` `low_mag_into` | `44416d7f` |
 | `powMag` | `engines/slean-rt/src/nat.rs` `pow` | `a7ed6772` |
 | `shr_div`; else a quotient | `engines/slean-rt/src/nat.rs` `big_div` | `6778cbac` |
-| `low_mod`; else a remainder | `engines/slean-rt/src/nat.rs` `big_mod` | `1316149d` |
+| `lowMag` (`Bits`); else a remainder | `engines/slean-rt/src/nat.rs` `big_mod` | `1316149d` |
 -/
 
 namespace BigNumbers
@@ -135,65 +134,10 @@ theorem log2Exact_right {w : Nat} {xs : List Nat} {k : Nat} (h : log2Exact w xs 
       rw [value_append, v, value, value, Nat.mul_zero, Nat.add_zero, Nat.zero_add, ← Nat.pow_mul, Nat.pow_add, p]
     · cases h
 
-/-- `low_mag_into`: the limbs below bit `k`, and of the next one the bits below it. -/
-def lowMag (w : Nat) (xs : List Nat) (k : Nat) : List Nat :=
-  match xs[k / w]? with
-  | none => xs
-  | some x => norm (if k % w = 0 then xs.take (k / w) else xs.take (k / w) ++ [x % 2 ^ (k % w)])
-
-/-- **`low_mag` is the remainder by a power of two.** -/
-theorem lowMag_right {w : Nat} (hw : 0 < w) {xs : List Nat} (hx : Limbs (2 ^ w) xs) (nx : Normal xs) (k : Nat) :
-    value (2 ^ w) (lowMag w xs k) = value (2 ^ w) xs % 2 ^ k ∧ Limbs (2 ^ w) (lowMag w xs k) ∧ Normal (lowMag w xs k) := by
-  have e : 2 ^ k = (2 ^ w) ^ (k / w) * 2 ^ (k % w) := by rw [← Nat.pow_mul, ← Nat.pow_add, Nat.div_add_mod]
-  rw [lowMag]
-  cases h : xs[k / w]? with
-  | none =>
-    refine ⟨(Nat.mod_eq_of_lt ?_).symm, hx, nx⟩
-    have few : xs.length ≤ k / w := List.getElem?_eq_none_iff.1 h
-    have h1 := value_lt hx
-    have h2 : (2 ^ w) ^ xs.length ≤ (2 ^ w) ^ (k / w) := Nat.pow_le_pow_right (Nat.two_pow_pos _) few
-    have h3 : (2 ^ w) ^ (k / w) * 1 ≤ (2 ^ w) ^ (k / w) * 2 ^ (k % w) := Nat.mul_le_mul_left _ (Nat.two_pow_pos _)
-    show value (2 ^ w) xs < 2 ^ k
-    rw [e]
-    omega
-  | some x =>
-    obtain ⟨lt, ex⟩ := List.getElem?_eq_some_iff.1 h
-    have lx : x < 2 ^ w := hx x (List.mem_of_getElem? h)
-    have len : (xs.take (k / w)).length = k / w := by simp; omega
-    have low := value_lt (hx.take (k / w))
-    rw [len] at low
-    have cut := value_take_drop (β := 2 ^ w) xs (k / w)
-    rw [len, List.drop_eq_getElem_cons lt, ex, value] at cut
-    -- the limbs below, and the bits below of the next one
-    have right : value (2 ^ w) xs % 2 ^ k = value (2 ^ w) (xs.take (k / w)) + (2 ^ w) ^ (k / w) * (x % 2 ^ (k % w)) := by
-      have pos : 0 < (2 ^ w) ^ (k / w) := Nat.pow_pos (Nat.two_pow_pos _)
-      have div : 2 ^ w = 2 ^ (k % w) * 2 ^ (w - k % w) := by
-        rw [← Nat.pow_add]; congr 1
-        have := Nat.mod_lt k hw
-        omega
-      rw [e, Nat.mod_mul, cut, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt low, Nat.add_mul_div_left _ _ pos, Nat.div_eq_of_lt low, Nat.zero_add]
-      congr 2
-      conv => lhs; rw [div, Nat.mul_assoc]
-      exact Nat.add_mul_mod_self_left _ _ _
-    simp only
-    split
-    · rename_i z
-      refine ⟨?_, (hx.take _).norm, norm_normal _⟩
-      rw [value_norm, right, z, Nat.pow_zero, Nat.mod_one, Nat.mul_zero, Nat.add_zero]
-    · have s : Limbs (2 ^ w) (xs.take (k / w) ++ [x % 2 ^ (k % w)]) :=
-        Limbs.append.2 ⟨hx.take _, Limbs.cons.2 ⟨Nat.lt_of_le_of_lt (Nat.mod_le _ _) lx, .nil⟩⟩
-      refine ⟨?_, s.norm, norm_normal _⟩
-      rw [value_norm, value_append, len, value, value, Nat.mul_zero, Nat.add_zero, right]
-
 /-- **A quotient by a power of two is a shift.** -/
 theorem shr_div {w : Nat} (hw : 0 < w) {xs ys : List Nat} (hx : Limbs (2 ^ w) xs) {k : Nat} (h : log2Exact w ys = some k) :
     value (2 ^ w) (shrMag w xs k) = value (2 ^ w) xs / value (2 ^ w) ys := by
   rw [(shrMag_right hw hx k).1, log2Exact_right h, Nat.shiftRight_eq_div_pow]
-
-/-- **And a remainder by one the bits below.** -/
-theorem low_mod {w : Nat} (hw : 0 < w) {xs ys : List Nat} (hx : Limbs (2 ^ w) xs) (nx : Normal xs) {k : Nat} (h : log2Exact w ys = some k) :
-    value (2 ^ w) (lowMag w xs k) = value (2 ^ w) xs % value (2 ^ w) ys := by
-  rw [(lowMag_right hw hx nx k).1, log2Exact_right h]
 
 /-- `pow_room`: as many limbs as `w` goes into `e` times the bits, or for a power of two what its one bit takes. -/
 theorem pow_room_right {w bits n e : Nat} (hw : 0 < w) (h : n < 2 ^ bits) (he : 0 < e) : n ^ e < (2 ^ w) ^ ((bits * e + (w - 1)) / w) := by

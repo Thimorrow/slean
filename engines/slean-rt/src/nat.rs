@@ -21,7 +21,7 @@ use std::cmp::Ordering;
 
 /// The magnitude of a number: a big number's limbs, borrowed, or a boxed number's (none for 0,
 /// else one), held inline so that a boxed operand allocates nothing.
-enum Mag<'a> {
+pub(crate) enum Mag<'a> {
     Limbs(&'a [u64]),
     Word([u64; 1]),
     Zero,
@@ -50,7 +50,7 @@ impl std::ops::Deref for Mag<'_> {
 
 /// The magnitude of `n`: its limbs, without leading zeros for a boxed number.
 #[inline(always)]
-fn mag(n: &Nat) -> Mag<'_> {
+pub(crate) fn mag(n: &Nat) -> Mag<'_> {
     match (n.limbs(), n.to_small()) {
         (Some(l), _) => Mag::Limbs(l),
         (None, n) => Mag::of_word(n.unwrap_or(0) as u64),
@@ -581,7 +581,7 @@ fn in_wide(a: &Int, b: &Int, f: impl FnOnce(i128, i128) -> Option<i128>) -> Opti
 
 /// The sign and the magnitude of `a`.
 #[inline(always)]
-fn signed_mag(a: &Int) -> (bool, Mag<'_>) {
+pub(crate) fn signed_mag(a: &Int) -> (bool, Mag<'_>) {
     match (a.parts(), a.to_small()) {
         (Some((below_zero, m)), _) => (below_zero, Mag::Limbs(m)),
         (None, n) => {

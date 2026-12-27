@@ -31,6 +31,68 @@ def held (n : Bool × List Nat) : Bool × List Nat :=
   let m := norm n.2
   (n.1 && !m.isEmpty, m)
 
+/-- An operation on numbers of `w` bits (or with a count `w`), which come as `w` and the limbs of the first one: what's proved, and what Lean's own function
+gives. -/
+def ofBits (op : String) (w : Nat) (a : String) (b r : String) : IO Bool := do
+  let is (proved : Option Nat) (own : Nat) : IO Bool := do
+    let r ← limbs! r
+    return proved == some (value β r) && own == value β r && norm r == r
+  let word (proved own : Nat) : IO Bool := return proved == own && toString own == (words r).headD ""
+  let ints (proved : Option Int) (own : Int) : IO Bool := do
+    let r ← signed! r
+    return proved == some (toInt β r) && own == toInt β r && held r == r
+  let sign (a : String) : IO (Bool × Nat) := do let (s, m) ← signed! a; return (s, value β m)
+  if op.startsWith "int" then
+    let (s, m) ← sign a
+    let i := signed s m
+    match op with
+    | "int shl" => ints (intShl s m w) (i <<< w)
+    | "int shr" => ints (intShr s m w) (i >>> w)
+    | "int not" => ints (intNot s m) (~~~i)
+    | "int sign" => ints (intSign s m) i.sign
+    | "int zeros" => is (some (intZeros m)) (if m = 0 then 0 else i.trailingZeros)
+    | _ => throw (.userError s!"no operation: {op}")
+  else if op == "vec ofInt" then
+    let (s, m) ← sign a
+    is (ofInt w s m) (BitVec.ofInt w (signed s m)).toNat
+  else
+  let n := value β (← limbs! a)
+  let x := BitVec.ofNat w n
+  let k := (b.toNat?).getD 0
+  let y : IO (BitVec w) := do return BitVec.ofNat w (value β (← limbs! b))
+  match op with
+  | "vec add" => do let y ← y; is (add w n y.toNat) (x + y).toNat
+  | "vec sub" => do let y ← y; is (sub w n y.toNat) (x - y).toNat
+  | "vec mul" => do let y ← y; is (mul w n y.toNat) (x * y).toNat
+  | "vec neg" => is (neg w n) (-x).toNat
+  | "vec not" => is (BigNumbers.not w n) (~~~x).toNat
+  | "vec ones" => is (BigNumbers.not w 0) (BitVec.allOnes w).toNat
+  | "vec reverse" => is (reversed w n) x.reverse.toNat
+  | "vec clz" => is (clz w n) x.clz.toNat
+  | "vec ctz" => is (ctz w n) x.ctz.toNat
+  | "vec cpop" => is (cpop w n) x.cpop.toNat
+  | "vec shl" => is (shiftLeft w n k) (x <<< k).toNat
+  | "vec sshr" => is (sshiftRight w n k) (x.sshiftRight k).toNat
+  | "vec rotl" => is (rotateLeft w n k) (x.rotateLeft k).toNat
+  | "vec rotr" => is (rotateRight w n k) (x.rotateRight k).toNat
+  | "vec ofNat" => is (ofNat w n) x.toNat
+  | "vec extract" => is (extractLsb k w n) (BitVec.extractLsb' k w (BitVec.ofNat (n.log2 + 1) n)).toNat
+  | "vec append" => do let y ← y; is (appendTo w n y.toNat) (BitVec.ofNat (n.log2 + 1) n ++ y).toNat
+  | "vec extend" => is (signExtend w k n) (x.signExtend k).toNat
+  | "vec toInt" => ints (toInt? w n) x.toInt
+  | "vec slt" => do let y ← y; word (slt w n y.toNat).toNat (x.slt y).toNat
+  | "vec sle" => do let y ← y; word (sle w n y.toNat).toNat (x.sle y).toNat
+  | "vec msb" => word (msb w n).toNat x.msb.toNat
+  | "vec hash" => word (hash w n).toNat x.hash.toNat
+  | "vec adc 0" | "vec adc 1" => do
+    let (y, c) := (← y, op.endsWith "1")
+    let own := x.adc y c
+    let r ← limbs! r
+    return adc w n y.toNat c == some (r.head! == 1, value β r.tail) && own.1 == (r.head! == 1) && own.2.toNat == value β r.tail
+  | "nat power" => is (some (nextPowerOfTwo n)) n.nextPowerOfTwo
+  | "nat digits" => return toDigits w n == some r.toList && Nat.toDigits w n == r.toList
+  | _ => throw (.userError s!"no operation: {op}")
+
 /-- Whether the answer `r` is what's proved, and what Lean defines. -/
 def right (op a b r : String) : IO Bool := do
   let two (f : List Nat → List Nat → List Nat) (g : Nat → Nat → Nat) : IO Bool := do
@@ -79,7 +141,9 @@ def right (op a b r : String) : IO Bool := do
   | "int cmp" => do
     let (a, b, r) := (← signed! a, ← signed! b, ← nat! r)
     return order (intCmp a b) == r && order (compare (toInt β a) (toInt β b)) == r
-  | _ => throw (.userError s!"no operation: {op}")
+  | _ => do
+    let w :: a := words a | throw (.userError s!"no width: {a}")
+    ofBits op (← nat! w) (" ".intercalate a) b r
 
 def main (args : List String) : IO UInt32 := do
   let [file] := args | throw (.userError "usage: tie TRACE")

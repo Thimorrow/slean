@@ -7,6 +7,9 @@ import BigNumbers.Powers
 import BigNumbers.Decimal
 import BigNumbers.Root
 import BigNumbers.Library
+import BigNumbers.Bits
+import BigNumbers.Vectors
+import BigNumbers.Integers
 
 /-!
 # Arithmetic on numbers of any length
@@ -24,6 +27,7 @@ functions and hold them to the code (`cargo xtask proof-check`, spec 003 FR35). 
 * `Powers`: powers, and division by a power of two.
 * `Decimal`: printing and reading.
 * `Root`: the square root.
+* `Bits`, `Vectors`, `Integers`: numbers of so many bits, `BitVec`'s functions, and `Int`'s and `Nat`'s of bits.
 * `Library`: functions that Lean defines in Lean, for which compiled code calls the runtime.
 -/
 
@@ -66,8 +70,40 @@ functions and hold them to the code (`cargo xtask proof-check`, spec 003 FR35). 
 #print axioms BigNumbers.pow_room_right
 #print axioms BigNumbers.log2Exact_right
 #print axioms BigNumbers.shr_div
-#print axioms BigNumbers.low_mod
 #print axioms BigNumbers.rootStep_right
 #print axioms BigNumbers.root_right
 #print axioms BigNumbers.sqrtMag_right
 #print axioms BigNumbers.sqrt_right
+#print axioms BigNumbers.lowMag_right
+#print axioms BigNumbers.of_nat_right
+#print axioms BigNumbers.add_right
+#print axioms BigNumbers.sub_right
+#print axioms BigNumbers.mul_right
+#print axioms BigNumbers.neg_right
+#print axioms BigNumbers.not_right
+#print axioms BigNumbers.all_ones_right
+#print axioms BigNumbers.msb_right
+#print axioms BigNumbers.to_int_right
+#print axioms BigNumbers.of_int_right
+#print axioms BigNumbers.slt_right
+#print axioms BigNumbers.sle_right
+#print axioms BigNumbers.shift_left_right
+#print axioms BigNumbers.extract_right'
+#print axioms BigNumbers.append_right'
+#print axioms BigNumbers.sign_extend_right
+#print axioms BigNumbers.sshift_right_right
+#print axioms BigNumbers.rotate_left_right
+#print axioms BigNumbers.rotate_right_right
+#print axioms BigNumbers.reverse_right'
+#print axioms BigNumbers.clz_right
+#print axioms BigNumbers.ctz_right
+#print axioms BigNumbers.cpop_right
+#print axioms BigNumbers.hash_right
+#print axioms BigNumbers.adc_right
+#print axioms BigNumbers.int_shift_left_right
+#print axioms BigNumbers.int_shift_right_right
+#print axioms BigNumbers.int_not_right
+#print axioms BigNumbers.int_sign_right
+#print axioms BigNumbers.int_zeros_right
+#print axioms BigNumbers.to_digits_right
+#print axioms BigNumbers.next_power_of_two_right

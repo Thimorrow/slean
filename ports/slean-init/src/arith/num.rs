@@ -31,11 +31,11 @@ pub(crate) fn lt_two_pow(x: &Nat, w: &Nat) -> bool {
 /// `x % 2 ^ w` (`BitVec.ofNat w x`'s value): `x` itself when it is below `2 ^ w`, its low `w` bits
 /// otherwise.
 pub(crate) fn mod_two_pow(x: &Nat, w: &Nat) -> Nat {
-    if lt_two_pow(x, w) {
-        x.clone()
-    } else {
-        x.land(&two_pow(w).sub(&nat(1)))
-    }
+    slean_rt::bits::of_nat(w, x).unwrap_or_else(|| {
+        // (a power past all of the number's bits gives the same as the first one of these, and `2 ^ w` may have no room)
+        let past = nat(x.bits() + 1);
+        x.modulo(&two_pow((&past).min(w)))
+    })
 }
 
 pub(crate) use slean_rt::nat::test_bit;

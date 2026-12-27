@@ -5,6 +5,7 @@
 
 use core::cmp::Ordering as Ord;
 
+mod bits;
 mod decimal;
 mod div;
 mod gcd;
@@ -13,6 +14,11 @@ mod ntt;
 mod pow_mod;
 mod sqrt;
 
+pub use bits::{
+    append_into, bits_at, count_ones, digits_by_bits, extract_into, keep_low, limbs_for,
+    low_mag_into, neg_low, not_low, ones_above, reverse_into, shl_low_into, sub_low_into,
+    trailing_zeros,
+};
 pub use decimal::{decimal_room, from_decimal, from_decimal_into, to_decimal, word_from_decimal};
 pub use gcd::{gcd_mag, gcd_words};
 pub use pow_mod::pow_mod_mag;
@@ -600,21 +606,6 @@ pub fn log2_exact(a: &[u64]) -> Option<usize> {
     let (top, low) = a.split_last()?;
     let is = top.is_power_of_two() && low.iter().all(|&x| x == 0);
     is.then(|| 64 * low.len() + top.trailing_zeros() as usize)
-}
-
-/// `a mod 2^k` into `out` (at least as long as `a`, or as `2^k - 1`): the result's length.
-pub fn low_mag_into(a: &[u64], k: usize, out: &mut [u64]) -> usize {
-    let w = k / 64;
-    let Some(x) = a.get(w) else {
-        out[..a.len()].copy_from_slice(a);
-        return a.len();
-    };
-    out[..w].copy_from_slice(&a[..w]);
-    if k % 64 == 0 {
-        return norm(&out[..w]).len();
-    }
-    out[w] = x & ((1 << (k % 64)) - 1);
-    norm(&out[..=w]).len()
 }
 
 #[cfg(test)]
