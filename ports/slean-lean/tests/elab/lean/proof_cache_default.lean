@@ -190,6 +190,16 @@ def main : IO Unit := do
   let flag ← run file #["--no-proof-cache"] (env "flag" (some "1"))
   check "--no-proof-cache prints differently" (flag == off)
   check "--no-proof-cache wrote entries" ((← entries (proofs "flag")) == 0)
+  -- #62: once --run has been read, the same spelling is an argument of the program.
+  let prog := tmp / "Args.lean"
+  IO.FS.writeFile prog "def main (args : List String) : IO Unit := IO.println (repr args)\n"
+  for runOpt in ["--run", "-r", "-qr"] do
+    let out ← IO.Process.output {
+      cmd := (← IO.appPath).toString
+      args := #["--no-proof-cache", runOpt, prog.toString, "before", "--no-proof-cache", "after"]
+    }
+    check s!"{runOpt} lost an argument: {out.stdout}{out.stderr}"
+      (out.exitCode == 0 && out.stdout.trimAscii == "[\"before\", \"--no-proof-cache\", \"after\"]")
   -- `SLEAN_PROOF_CACHE=<dir>`.
   let custom := tmp / "custom"
   let c ← run file #[] (env "moved" (some custom.toString))

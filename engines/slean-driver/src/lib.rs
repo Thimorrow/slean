@@ -346,7 +346,6 @@ fn run() -> i32 {
         println!("unsupported");
         return 0;
     }
-    let args = proof_cache_flag(args);
     // spec 017 FR47: what the run read of regions (SLEAN_LOG=region-stats),
     // written as the process exits: Lean's shell ends with `IO.Process.exit`.
     if slean_base::log("region-stats").is_some() {
@@ -367,19 +366,6 @@ fn run() -> i32 {
             "this build of slean {version} does not link Lean's frontend; build it with `cargo xtask stdlib` and SLEAN_INTERNAL_LINK_ARGS (see ports/slean-frontend/README.md)"
         )),
     }
-}
-
-/// spec 017 DEC-8: `--no-proof-cache` turns the proof-term cache off (slean-elab's `proof_cache`,
-/// on by default) and leaves the command line: Lean's own option parsing never sees it (a lake worker
-/// declines a run with it: the cache is the process's, spec 044 FR23).
-pub(crate) fn proof_cache_flag<S: AsRef<std::ffi::OsStr>>(args: Vec<S>) -> Vec<S> {
-    if !args.iter().any(|a| a.as_ref() == "--no-proof-cache") {
-        return args;
-    }
-    slean_lean::elab::proof_cache::disable();
-    args.into_iter()
-        .filter(|a| a.as_ref() != "--no-proof-cache")
-        .collect()
 }
 
 /// Makes recording frames follow tasks (slean-record's hooks on slean-rt's task manager); with
