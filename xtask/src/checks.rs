@@ -402,7 +402,7 @@ pub(crate) const TABLE: Table = &[
     ("lossy-check", Full(Code, 1, Merge)),
     ("one-answer", Full(Code, 1, Merge)),
     ("global-state", Full(Code, 1, Merge)),
-    ("abi-verify --keep-going", Full(Code, 1, Cycle)),
+    ("abi-verify", Full(Code, 1, Cycle)),
     ("lints", Full(Code, 3, Merge)),
     ("other-systems", Full(Code, 6, Cycle)),
     // (of these two a landing asks the crates and the proofs that it changes: `of_a_landing`)
