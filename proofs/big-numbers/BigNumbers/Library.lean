@@ -14,7 +14,7 @@ has no answer (`none`, a null pointer), Lean's own code runs.
 | here | in the code | as read |
 |---|---|---|
 | `testBit` | `engines/slean-rt/src/nat.rs` `test_bit` | `a88ab985` |
-| `sqrt` | `engines/slean-rt/src/nat.rs` `sqrt` | `2e019409` |
+| `sqrt` | `engines/slean-rt/src/nat.rs` `sqrt` | `d2d05620` |
 | `repr` | `engines/slean-rt/src/nat.rs` `repr` | `eaaeafc9` |
 | `digitsOf` | `engines/slean-rt/src/nat.rs` `digits_of` | `3873381c` |
 | `strToNat` | `engines/slean-rt/src/nat.rs` `str_to_nat` | `f040fac2` |

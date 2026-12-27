@@ -83,6 +83,15 @@ fn boxed(n: &Nat) -> bool {
     n.limbs().is_none()
 }
 
+/// Whether `n` is a number as Lean makes them: boxed below 2^63, and an object from there on. `unsafe` code can make others (spec 010 FR87): one below
+/// zero, and an object around a small number, which isn't equal to that one.
+pub(crate) fn is_leans(n: &Nat) -> bool {
+    match n.limbs() {
+        None => true,
+        Some(m) => !n.is_below_zero() && (m.len() > 1 || m.first().is_some_and(|&x| x >> 63 == 1)),
+    }
+}
+
 fn of(m: &[u64]) -> Nat {
     Nat::from_limbs(m)
 }
@@ -457,14 +466,28 @@ pub fn test_bit(m: &Nat, n: &Nat) -> bool {
     n.to_small().is_some_and(|n| m.bit(n))
 }
 
-/// `Nat.sqrt n` (`slean_nat_sqrt`). (A number below zero is less than 2, whose root is itself.)
+/// `Nat.sqrt n` (`slean_nat_sqrt`).
 pub fn sqrt(n: &Nat) -> Nat {
-    match (n.limbs(), n.to_small()) {
-        (Some(limbs), _) if !n.is_below_zero() => {
+    match (n.to_small(), n.limbs()) {
+        (Some(n), _) => Nat::small(n.isqrt()),
+        (_, Some(limbs)) if is_leans(n) => {
             Nat::written(limbs.len().div_ceil(2), |o| sqrt_mag_into(limbs, o))
         }
-        (_, Some(n)) => Nat::small(n.isqrt()),
-        _ => n.clone(),
+        _ => sqrt_in_steps(n),
+    }
+}
+
+/// `Nat.sqrt n` in Lean's own steps, for an `n` that isn't as Lean makes them: an object, which no comparison finds below a small number.
+#[cold]
+fn sqrt_in_steps(n: &Nat) -> Nat {
+    let (one, two) = (Nat::small(1), Nat::small(2));
+    let mut guess = shiftl(&one, &big_add(&big_div(&log2(n), &two), &one));
+    loop {
+        let next = big_div(&big_add(&guess, &big_div(n, &guess)), &two);
+        match next < guess {
+            true => guess = next,
+            false => return guess,
+        }
     }
 }
 
