@@ -23,7 +23,8 @@ use div::{div_2by1, div_limb, reciprocal};
 
 pub use decimal::{decimal_room, from_decimal, from_decimal_into, to_decimal, word_from_decimal};
 pub use div::{
-    div_mag_into, div_room, divrem_mag, divrem_mag_into, exact_mag_into, rem_limb, rem_mag_into,
+    div_mag_into, div_room, divrem_mag, divrem_mag_into, exact_mag_into, in_room, rem_limb,
+    rem_mag_into,
 };
 pub use gcd::{gcd_mag, gcd_wide, gcd_words};
 pub use pow_mod::pow_mod_mag;
@@ -239,6 +240,14 @@ fn difference(r: &mut [u64], a: &[u64], b: &[u64]) -> bool {
     let (a, a_high) = a.split_at(b.len());
     let borrow = row(r, a, b, u64::borrowing_sub);
     row_up(r_high, a_high, borrow, u64::overflowing_sub)
+}
+
+/// `r = a - r` for an `r` as long as `a` that is no greater: the result's length, without leading zeros.
+pub fn sub_to(a: &[u64], r: &mut [u64]) -> usize {
+    let r = &mut r[..a.len()];
+    let borrow = row_to(r, a, |r, a, borrow| a.borrowing_sub(r, borrow));
+    debug_assert!(!borrow);
+    norm(r).len()
 }
 
 /// `r = -r`, modulo a power of `β`.
@@ -477,7 +486,7 @@ pub fn pow_mag_into(base: &[u64], e: usize, out: &mut [u64]) -> usize {
     }
     // (a power of the odd part, and a product of two that's to be one of them, whose lengths make at most two limbs more than it has)
     let room = bit_length(odd) * e / 64 + 3;
-    div::in_room(2 * room, |both| {
+    in_room(2 * room, |both| {
         let (mut r, mut next) = both.split_at_mut(room);
         // `r`'s limbs, none before the first product
         let mut n = 0;

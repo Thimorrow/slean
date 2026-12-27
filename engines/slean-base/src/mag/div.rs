@@ -13,7 +13,9 @@
 //! - The quotient of a multiple is found from its lowest limb up, without an estimate ([`from_below`]), and the higher half of a long one from the highest
 //!   limbs ([`exact_mag_into`]).
 
-use super::{add_to, cmp_mag, mul, norm, shr_into, sub_from};
+use super::{
+    add_to, cmp_mag, log2_exact, low_mag_into, mul, norm, shr_into, shr_mag_into, sub_from,
+};
 use core::cell::Cell;
 use core::cmp::Ordering as Ord;
 use core::hint::{cold_path, select_unpredictable};
@@ -472,7 +474,7 @@ fn divisor<'a>(r: &'a mut [u64], b: &'a [u64], p: usize, s: u32) -> &'a [u64] {
 
 /// `f` of room for `n` limbs, all 0: on the stack for a few.
 #[inline(always)]
-pub(super) fn in_room<T>(n: usize, f: impl FnOnce(&mut [u64]) -> T) -> T {
+pub fn in_room<T>(n: usize, f: impl FnOnce(&mut [u64]) -> T) -> T {
     let (mut few, mut more, mut many);
     let room: &mut [u64] = match n {
         0..=24 => {
@@ -736,6 +738,9 @@ fn digits(a: &[u64], b: &[u64]) -> usize {
 /// `a / b` for a `b` above 0 into `q` (at least [`div_room`] limbs, all 0): the result's length.
 #[inline(never)]
 pub fn div_mag_into(a: &[u64], b: &[u64], q: &mut [u64]) -> usize {
+    if let Some(k) = log2_exact(b) {
+        return shr_mag_into(a, k, q);
+    }
     let (n, k) = (a.len(), digits(a, b));
     let q = &mut q[..k];
     match *b {
@@ -759,6 +764,9 @@ pub fn div_mag_into(a: &[u64], b: &[u64], q: &mut [u64]) -> usize {
 /// `a % b` for a `b` above 0 into `r` (at least as long as the shorter one of them, all 0): the result's length.
 #[inline(never)]
 pub fn rem_mag_into(a: &[u64], b: &[u64], r: &mut [u64]) -> usize {
+    if let Some(k) = log2_exact(b) {
+        return low_mag_into(a, k, r);
+    }
     let (n, k) = (a.len(), digits(a, b));
     if k == 0 {
         r[..n].copy_from_slice(a);
@@ -778,6 +786,9 @@ pub fn rem_mag_into(a: &[u64], b: &[u64], r: &mut [u64]) -> usize {
 
 /// [`div_mag_into`] and [`rem_mag_into`] at once: the lengths of both.
 pub fn divrem_mag_into(a: &[u64], b: &[u64], q: &mut [u64], r: &mut [u64]) -> (usize, usize) {
+    if let Some(k) = log2_exact(b) {
+        return (shr_mag_into(a, k, q), low_mag_into(a, k, r));
+    }
     let (n, k) = (a.len(), digits(a, b));
     if k == 0 {
         r[..n].copy_from_slice(a);

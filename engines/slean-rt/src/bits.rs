@@ -437,7 +437,7 @@ pub fn int_shift_right(i: &Int, s: &Nat) -> Option<Int> {
 }
 
 /// One more than the number in the lowest `n` limbs of `o`, which has one limb more at least: its length.
-fn up_by_one(o: &mut [u64], n: usize) -> usize {
+pub(crate) fn up_by_one(o: &mut [u64], n: usize) -> usize {
     for (i, x) in o.iter_mut().enumerate() {
         let above;
         (*x, above) = x.overflowing_add(1);

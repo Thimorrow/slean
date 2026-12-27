@@ -31,11 +31,11 @@ equal: `addMag_normal` and `shlMag_normal` say so of sums and shifts to the left
 | `intSum` | `engines/slean-rt/src/nat.rs` `int_sum` | `8c3a70be` |
 | `intSum` | `engines/slean-rt/src/nat.rs` `int_big_add` | `a21609de` |
 | `intSum` | `engines/slean-rt/src/nat.rs` `int_big_sub` | `a80b5694` |
-| `tdiv_right`, `ediv_right` | `engines/slean-rt/src/nat.rs` `int_quotient` | `0b54288e` |
+| `tdiv_right`, `ediv_right` | `engines/slean-rt/src/nat.rs` `int_quotient` | `4eaed490` |
 | `tdiv_right`, `by_zero` | `engines/slean-rt/src/nat.rs` `int_big_div` | `6e0bb12c` |
-| `tdiv_right`, `by_zero` | `engines/slean-rt/src/nat.rs` `int_big_mod` | `bade9ad9` |
+| `tdiv_right`, `by_zero` | `engines/slean-rt/src/nat.rs` `int_big_mod` | `0b4942b0` |
 | `ediv_right`, `by_zero` | `engines/slean-rt/src/nat.rs` `int_big_ediv` | `a02e7fac` |
-| `ediv_right`, `by_zero` | `engines/slean-rt/src/nat.rs` `int_big_emod` | `29f4190c` |
+| `ediv_right`, `by_zero` | `engines/slean-rt/src/nat.rs` `int_big_emod` | `ed9e3413` |
 | `intMul_right` | `engines/slean-rt/src/nat.rs` `int_big_mul` | `ab63b319` |
 | `intCmp`: not above | `engines/slean-rt/src/nat.rs` `int_big_le` | `b925ed73` |
 | `intCmp`: below | `engines/slean-rt/src/nat.rs` `int_big_lt` | `474730d6` |
