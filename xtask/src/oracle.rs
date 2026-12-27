@@ -159,6 +159,10 @@ struct OracleArgs {
     /// each type (default: 60).
     #[arg(long)]
     cases: Option<usize>,
+    /// `ports`: this one call alone, as a difference names it (`[close Nat] Lean.Elab.Mutual.addPreDefsFromUnary #82`), by sixty programs with threads
+    /// and sixty without: how often Lean's code and the function give which answer. (`--cases` as in the run that names it.)
+    #[arg(long)]
+    call: Option<String>,
     /// `ir-fuzz`: every program of this family (its number, from 0), not of each by turns.
     #[arg(long)]
     family: Option<usize>,
@@ -197,6 +201,7 @@ fn library_calls(
             && a.cases.is_none()
             && a.seed.is_none()
             && a.slean_env.is_empty(),
+        call: a.call.clone(),
     }
 }
 
@@ -561,6 +566,9 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
     }
     if !a.files.is_empty() && !matches!(&a.corpus[..], "calls" | "ports") {
         return Err(format!("unexpected arguments: {:?}", a.files));
+    }
+    if a.call.is_some() && a.corpus != "ports" {
+        return Err("--call: a call of `ports`".into());
     }
     let work = work_dir(a.work_dir.clone());
     std::fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
