@@ -460,6 +460,16 @@ fn shifted(r: &mut [u64], a: &[u64], p: usize, s: u32) {
     }
 }
 
+/// [`shifted`] for a divisor, whose own limbs they are for an `s` of 0.
+#[inline(always)]
+fn divisor<'a>(r: &'a mut [u64], b: &'a [u64], p: usize, s: u32) -> &'a [u64] {
+    if s == 0 {
+        return &b[p..];
+    }
+    shifted(r, b, p, s);
+    r
+}
+
 /// `f` of room for `n` limbs, all 0: on the stack for a few.
 #[inline(always)]
 fn in_room<T>(n: usize, f: impl FnOnce(&mut [u64]) -> T) -> T {
@@ -516,7 +526,7 @@ fn by_highest(
 ) -> bool {
     let (n, m) = (b.len(), d.len());
     let s = b[n - 1].leading_zeros();
-    shifted(d, b, n - m, s);
+    let d = divisor(d, b, n - m, s);
     shifted(u, a, n - m, s);
     let v = reciprocal_3by2(two(d[m - 1], d[m - 2]));
     quotient_by(u, d, v, t);
@@ -571,7 +581,7 @@ fn both(q: &mut [u64], r: &mut [u64], a: &[u64], b: &[u64]) {
         let (d, room) = room.split_at_mut(n);
         let (u, t) = room.split_at_mut(n + k);
         let s = b[n - 1].leading_zeros();
-        shifted(d, b, 0, s);
+        let d = divisor(d, b, 0, s);
         shifted(u, a, 0, s);
         divide(u, d, t);
         q.copy_from_slice(&u[n..]);

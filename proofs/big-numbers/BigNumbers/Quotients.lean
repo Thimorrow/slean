@@ -13,11 +13,12 @@ chosen as one likes: the theorems are for all of them (`Ways`, `rows`).
 |---|---|---|
 | `divideInPlace` | `engines/slean-base/src/mag/div.rs` `divide` | `888f40fe` |
 | `shiftedFrom` | `engines/slean-base/src/mag/div.rs` `shifted` | `dba09371` |
+| `divisorFrom` | `engines/slean-base/src/mag/div.rs` `divisor` | `8341ade1` |
 | `estimate` | `engines/slean-base/src/mag/div.rs` `estimate` | `d490e93a` |
-| `estimate` | `engines/slean-base/src/mag/div.rs` `by_highest` | `66b7f411` |
+| `estimate` | `engines/slean-base/src/mag/div.rs` `by_highest` | `a5bd6a12` |
 | `leaveRows`, `leave` | `engines/slean-base/src/mag/div.rs` `leave` | `b78134e4` |
 | `Ways.short`, any | `engines/slean-base/src/mag/div.rs` `is_short` | `eb3ddae8` |
-| `both` | `engines/slean-base/src/mag/div.rs` `both` | `73a76c51` |
+| `both` | `engines/slean-base/src/mag/div.rs` `both` | `f357bd0d` |
 -/
 
 namespace BigNumbers
@@ -48,6 +49,20 @@ theorem shiftedFrom_right {w s : Nat} (hs : s < w) {a : List Nat} (ha : Limbs (2
     omega
   rw [z, Nat.mul_zero, Nat.add_zero] at cut
   rw [← cut, e, v]
+
+/-- `divisor`: the limbs of `b·2^s` from the `p`-th one on, which are the divisor's own where there's nothing to shift. -/
+def divisorFrom (w s : Nat) (b : List Nat) (p : Nat) : List Nat := if s = 0 then b.drop p else shiftedFrom w s b p (b.length - p)
+
+theorem divisorFrom_right {w s : Nat} (hs : s < w) {b : List Nat} (hb : Limbs (2 ^ w) b) {p : Nat} (h : p ≤ b.length)
+    (lt : value (2 ^ w) b * 2 ^ s < (2 ^ w) ^ b.length) :
+    value (2 ^ w) (divisorFrom w s b p) = value (2 ^ w) b * 2 ^ s / (2 ^ w) ^ p ∧ (divisorFrom w s b p).length = b.length - p
+      ∧ Limbs (2 ^ w) (divisorFrom w s b p) := by
+  simp only [divisorFrom]
+  split
+  · rename_i z
+    subst z
+    exact ⟨by rw [value_drop hb, Nat.pow_zero, Nat.mul_one], List.length_drop, hb.drop p⟩
+  · exact shiftedFrom_right hs hb (by omega) (by rw [show p + (b.length - p) = b.length by omega]; exact lt)
 
 /-- A number that's at least half of the numbers of its length has the top bit set. -/
 theorem top_of_large {β h : Nat} (even : β = 2 * h) {d : List Nat} (hd : Limbs β d) (h1 : 1 ≤ d.length) (large : β ^ d.length ≤ 2 * value β d) :
@@ -115,7 +130,7 @@ def estimate (w cuts : Nat) (f : List Nat → List Nat → List Nat × List Nat)
   let k := digits a b
   let m := min b.length (k + 1)
   let s := leading w (b.getD (b.length - 1) 0)
-  let d := shiftedFrom w s b (b.length - m) m
+  let d := divisorFrom w s b (b.length - m)
   let u := shiftedFrom w s a (b.length - m) (m + k)
   let r := quotientBy (2 ^ w) cuts f u d (inverse (2 ^ w) d)
   (r.2, decide (k < r.1.getD (m - 1) 0))
@@ -153,11 +168,12 @@ theorem estimate_right {w cuts : Nat} (hw : 0 < w) (hc : 2 ≤ cuts) {f : List N
     have : (2 ^ w) ^ k * B ≤ (2 ^ w) ^ k * (2 ^ w) ^ b.length := Nat.mul_le_mul_left _ (by omega)
     rw [← Nat.pow_add, show k + b.length = p + (m + k) by omega] at this
     omega
-  obtain ⟨vd, ld, md⟩ := shiftedFrom_right hs hb (p := p) (n := m) (by omega) (by rw [show p + m = b.length by omega]; exact small)
+  obtain ⟨vd, ld, md⟩ := divisorFrom_right hs hb (p := p) (by omega) small
+  rw [show b.length - p = m by omega] at ld
   obtain ⟨vu, lu, mu⟩ := shiftedFrom_right hs ha (p := p) (n := m + k) (by omega) (by rw [hA]; exact ltA')
   rw [hB] at vd small large
   rw [hA] at vu
-  generalize shiftedFrom w s b p m = d at *
+  generalize divisorFrom w s b p = d at *
   generalize shiftedFrom w s a p (m + k) = u at *
   have hd : Shifted (2 ^ w) d := by
     refine ⟨md, by omega, ?_⟩
@@ -559,7 +575,7 @@ def both (w : Nat) (ways : Ways) (f : List Nat → List Nat → List Nat × List
   if ways.short b.length k then leave (2 ^ w) ways.few mul a b (estimate w ways.cuts f a b).1
   else
     let s := leading w (b.getD (b.length - 1) 0)
-    let r := (divideInPlace w f (shiftedFrom w s a 0 (b.length + k)) (shiftedFrom w s b 0 b.length)).1
+    let r := (divideInPlace w f (shiftedFrom w s a 0 (b.length + k)) (divisorFrom w s b 0)).1
     (shr w s r.1, r.2)
 
 /-- The quotient alone, as `div_mag_into` finds it: what it leaves is asked for only where it isn't sure. -/
@@ -609,13 +625,14 @@ theorem both_right {w : Nat} (hw : 0 < w) {ways : Ways} (hc : 2 ≤ ways.cuts) {
     have hβ : 0 < 2 ^ w := Nat.two_pow_pos w
     have ltA : value (2 ^ w) a * 2 ^ s < (2 ^ w) ^ k * (value (2 ^ w) b * 2 ^ s) := by
       rw [← Nat.mul_assoc, Nat.mul_comm ((2 ^ w) ^ k)]; exact Nat.mul_lt_mul_of_pos_right lt pos
-    obtain ⟨vd, ld, md⟩ := shiftedFrom_right hs h.divisor (p := 0) (n := b.length) (by omega) (by rw [Nat.zero_add]; exact small)
+    obtain ⟨vd, ld, md⟩ := divisorFrom_right hs h.divisor (p := 0) (Nat.zero_le _) small
+    rw [Nat.sub_zero] at ld
     obtain ⟨vu, lu, mu⟩ := shiftedFrom_right hs h.number (p := 0) (n := b.length + k) (by omega) (by
       have := Nat.mul_le_mul_left ((2 ^ w) ^ k) (Nat.le_of_lt small)
       rw [← Nat.pow_add, show k + b.length = 0 + (b.length + k) by omega] at this
       omega)
     rw [Nat.pow_zero, Nat.div_one] at vd vu
-    generalize shiftedFrom w s b 0 b.length = d at *
+    generalize divisorFrom w s b 0 = d at *
     generalize shiftedFrom w s a 0 (b.length + k) = u at *
     obtain ⟨e, r, l1, l2, m1, m2⟩ := divideInPlace_right hw hf mu md (by omega) (by omega) (by rw [ld, vd]; exact large)
     generalize divideInPlace w f u d = x at *
