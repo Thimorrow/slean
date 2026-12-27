@@ -950,7 +950,9 @@ impl Side<'_> {
             let request = at.join(request_file(module));
             let command = serde_json::json!({ "cmd": text });
             std::fs::write(&request, format!("{command}\n\n")).map_err(|e| e.to_string())?;
-            let mut repl = self.looking(at, lake, &["env", "lean", "repl"]);
+            // (by its own program, as harnesses start it: `lean repl` compiles a file called `repl`, where there is one)
+            let program = self.bin.join("repl").to_string_lossy().into_owned();
+            let mut repl = self.looking(at, lake, &["env", &program]);
             repl.stdin = Some(request);
             looks.push(Box::new(move || {
                 let (exit, out) = self.run(&format!("{n}-repl{log}"), &repl)?;

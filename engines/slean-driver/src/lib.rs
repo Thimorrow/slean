@@ -114,6 +114,18 @@ fn started_as_repl(args: &[std::ffi::OsString]) -> bool {
         .is_some_and(|p| slean_rt::io::tool_named(p, &["repl"]).is_some())
 }
 
+/// spec 004 FR26: the first argument of a process that slean starts for one of its own commands (`repl`'s and `verify-batch`'s workers), before the
+/// command, which no file's name is taken for then ([`names_a_file`]).
+pub(crate) const COMMAND: &str = "--slean-command";
+
+/// spec 004 FR26: whether `word`, the first argument of `program`, is a file's name and not one of slean's commands: with a file called `build` in the
+/// current directory, `lean build` compiles it, as official Lean does. (There's no `slean` of official Lean's: its first word is a command always.)
+fn names_a_file(program: &std::ffi::OsStr, word: &str) -> bool {
+    slean_rt::io::tool_named(program, &["slean"]).is_none()
+        && !word.starts_with('-')
+        && std::path::Path::new(word).is_file()
+}
+
 /// spec 035 FR10: what a program linked against slean's `libleanshared` needs of [`main`]'s setup
 /// before Lean runs in it (the runtime's initializer calls it, `slean_library_setup`): the module lookups of a natively held core, the
 /// panic hook, and what every process that runs Lean code sets up (FR33). Once per process, and not in slean's own binary, which has this
@@ -241,7 +253,7 @@ fn run() -> i32 {
         return code;
     }
     slean_base::panic::install_hook();
-    let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    let mut args: Vec<std::ffi::OsString> = std::env::args_os().collect();
     let version = env!("CARGO_PKG_VERSION");
     // lean-patches/0070's command hooks, which Lean's compiled code (later on the link line) calls.
     std::hint::black_box(slean_record::entry_points());
@@ -256,7 +268,14 @@ fn run() -> i32 {
             .collect();
         return repl::main(&rest);
     }
-    match args.get(1).and_then(|a| a.to_str()) {
+    // The first word may be a command of slean's, and is no command where official Lean would compile a file of that name; one that slean itself starts
+    // a process for is.
+    let of_slean = args.get(1).is_some_and(|a| a == COMMAND);
+    if of_slean {
+        args.remove(1);
+    }
+    let word = args.get(1).and_then(|a| a.to_str());
+    match word.filter(|word| of_slean || !names_a_file(&args[0], word)) {
         Some("--slean-version") => {
             println!("slean {}", release_version(version));
             // spec 017 FR83: whoever wonders why one machine takes more memory than another finds it here
@@ -446,6 +465,31 @@ mod version_tests {
             "0.0.0"
         );
         assert_eq!(super::version_named(None, None, "0.0.0"), "0.0.0");
+    }
+}
+
+#[cfg(test)]
+mod command_name_tests {
+    /// spec 004 FR26: a file called as one of slean's commands is what `lean` is asked to compile; a directory of that name, or nothing, leaves the
+    /// command, and `slean` has its commands always.
+    #[test]
+    fn a_file_called_as_a_command_is_a_file() {
+        let dir = std::env::temp_dir().join(format!("slean-command-names-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("serve")).unwrap();
+        std::fs::write(dir.join("build"), "#eval 1").unwrap();
+        let named = |program: &str, word: &str| {
+            super::names_a_file(program.as_ref(), dir.join(word).to_str().unwrap())
+        };
+        let found = [
+            named("lean", "build"),
+            named("/t/bin/lean", "build"),
+            named("/t/bin/slean", "build"),
+            named("lean", "serve"),
+            named("lean", "repl"),
+            super::names_a_file("lean".as_ref(), "--slean-version"),
+        ];
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(found, [true, true, false, false, false, false]);
     }
 }
 
