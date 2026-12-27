@@ -6,7 +6,7 @@ use super::*;
 use lean_types::lean::meta::basic::{SynthInstanceCacheEntry, SynthInstanceCacheKey};
 use lean_types::lean::meta::discr_tree::types::DiscrTree;
 use slean_meta_arena::synth::{
-    AbstractResult, CachedAnswer, InstanceEntry, PreprocessKind, Query, SynthHost,
+    AbstractResult, CachedAnswer, InstanceEntry, Lasts, PreprocessKind, Query, SynthHost,
 };
 
 names! {
@@ -347,6 +347,14 @@ impl SynthHost for MetaCtx<'_> {
     }
 
     type Slot = Slot;
+
+    fn lasts(slot: &Slot) -> Lasts {
+        match (&slot.raw, &slot.norm) {
+            (_, Some(_)) => Lasts::Always,
+            (Some(_), None) => Lasts::WithItsVariables,
+            (None, None) => Lasts::Never,
+        }
+    }
 
     fn lean_cache_find(
         chk: &mut slean_meta_arena::Checker<'_, Self>,
