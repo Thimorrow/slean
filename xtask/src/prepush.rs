@@ -184,18 +184,23 @@ impl Asked {
 
     /// Asks each of `lanes` beside the others, as many at once as the memory has room for: its checks one after the other, whatever each says. What
     /// they left out.
-    fn ask_beside(&self, lanes: Vec<Vec<(&'static str, Check)>>) -> Vec<String> {
-        let lanes = lanes.into_iter().filter(|lane| !lane.is_empty());
-        let lanes = lanes.map(|lane| {
+    fn ask_beside(&self, mut lanes: Vec<Vec<(&'static str, Check)>>) -> Vec<String> {
+        lanes.retain(|lane| !lane.is_empty());
+        // (held until the last of them has ended: what a check starts counts what's free without it)
+        let room = slean_oracle::room::take(LANE, lanes.len().max(1));
+        self.ask_lanes(lanes, room.at_once)
+    }
+
+    /// [`Asked::ask_beside`], `at_once` of the lanes at once.
+    fn ask_lanes(&self, lanes: Vec<Vec<(&'static str, Check)>>, at_once: usize) -> Vec<String> {
+        let lanes = lanes.into_iter().map(|lane| {
             let placed = lane
                 .into_iter()
                 .map(|(name, check)| (self.place(name), name, check));
             Mutex::new(placed.collect::<Vec<_>>())
         });
         let lanes: Vec<_> = lanes.collect();
-        // (held until the last of them has ended: what a check starts counts what's free without it)
-        let room = slean_oracle::room::take(LANE, lanes.len().max(1));
-        let left = crate::util::par_map(&lanes, room.at_once, |lane| {
+        let left = crate::util::par_map(&lanes, at_once, |lane| {
             let lane = std::mem::take(&mut *lane.lock().unwrap_or_else(|e| e.into_inner()));
             let ask = |(at, name, check)| self.ask_at(at, name, check).flatten();
             lane.into_iter().filter_map(ask).collect::<Vec<String>>()
@@ -970,7 +975,8 @@ mod tests {
                     ),
                 ],
             ];
-            asked.ask_beside(lanes)
+            // (both at once, however little memory is free: the first one waits for the other)
+            asked.ask_lanes(lanes, 2)
         };
         let asked = Asked::default();
         assert_eq!(late(&asked, true), ["left"]);
