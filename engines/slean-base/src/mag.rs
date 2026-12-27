@@ -287,7 +287,9 @@ pub fn mul_mag(a: &[u64], b: &[u64]) -> Vec<u64> {
     mul::product(a, b)
 }
 
-/// `r = a·2^k` for `k < 64` and an `r` as long as `a`: the bits that go above it.
+/// `r = a·2^k` for `k < 64` and an `r` as long as `a`: the bits that go above it. (Inlined into each caller: its loop is short, and a call costs a tenth
+/// of it on a few limbs.)
+#[inline(always)]
 fn shl_into(r: &mut [u64], a: &[u64], k: u32) -> u64 {
     let (Some((&first, high)), Some(&last)) = (a.split_first(), a.last()) else {
         return 0;
