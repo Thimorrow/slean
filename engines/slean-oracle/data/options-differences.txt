@@ -22,3 +22,4 @@ intrinsicVerification.lean grind.debug=true  # Heartbeats: with `maxHeartbeats 0
 ~bv_decide_rewriter_ac_nf.lean exponentiation.threshold=0  # slean lacks a message on standard error: options read in an instance's search
 async_http_response_framing.lean compiler.small=3  # slean lacks eight messages on standard error: "index out of bounds", in the compiler
 versoDocCustomRendererNonModule.lean compiler.maxRecSpecialize=1  # one definition of six in `DocM` takes a round more of copies than Lean gives it
+grind_palindromes.lean backward.dsimp.useDefEqAttr=false backward.grind.normalizer=false  # slean names its `simp` as what failed where Lean has lost a metavariable; the file is an error in both
