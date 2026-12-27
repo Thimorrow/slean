@@ -2441,6 +2441,36 @@ pub fn cmd_dir(ctx: &Ctx, item: &Item, t: &CmdTask, slean_side: bool) -> Result<
     Ok(d)
 }
 
+/// spec 040 FR49: the directory for random programs of the seed `seed`, which `corpus` writes: two runs of other seeds at once don't write over each
+/// other's. Those that no run has taken for a day go.
+pub fn dir_of_seed(ctx: &Ctx, corpus: &str, seed: u64) -> Result<PathBuf, String> {
+    let root = ctx.work.join(corpus);
+    let dir = root.join(format!("seed-{seed}"));
+    let made = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(dir.join(TAKEN), ""));
+    made.map_err(|e| format!("{}: {e}", dir.display()))?;
+    for old in untaken(&root, std::time::SystemTime::now()) {
+        crate::fetch::remove_tree(&old)?;
+    }
+    Ok(dir)
+}
+
+/// The file in a directory of [`dir_of_seed`] whose time is that of the last run that took it.
+const TAKEN: &str = "taken";
+
+/// The directories in `root` that no run has taken in the day before `now`; for one without [`TAKEN`], as they were until Dec 27, by its own time.
+fn untaken(root: &Path, now: std::time::SystemTime) -> Vec<PathBuf> {
+    let time = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let day = Duration::from_secs(24 * 3600);
+    let entries = std::fs::read_dir(root).into_iter().flatten().flatten();
+    let old = |d: &PathBuf| {
+        let taken = time(&d.join(TAKEN)).or_else(|| time(d));
+        taken.is_some_and(|t| now.duration_since(t).is_ok_and(|age| age > day))
+    };
+    let mut old: Vec<PathBuf> = entries.map(|e| e.path()).filter(old).collect();
+    old.sort();
+    old
+}
+
 /// spec 040 FR49: the per-process run directories under `side` (`<pid>/`, one per oracle run, so
 /// that concurrent runs of one item don't share a tree) whose process is gone: each run prunes
 /// them once, keeping the live runs' and its own.
@@ -3416,6 +3446,27 @@ mod tests {
         assert_eq!(stale, vec![side.join("1")]);
         assert!(stale_run_dirs(&side.join("missing"), |_| false).is_empty());
         let _ = std::fs::remove_dir_all(&side);
+    }
+
+    /// spec 040 FR49: a seed's programs lie in a directory of their own, which goes when no run has taken it for a day.
+    #[test]
+    fn a_seeds_directory_goes_when_nobody_takes_it() {
+        let root = std::env::temp_dir().join(format!("slean-seeds-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for d in ["seed-1", "seed-2", "F0001"] {
+            std::fs::create_dir_all(root.join(d)).unwrap();
+        }
+        let now = std::time::SystemTime::now();
+        let hours = |h: u64| now + Duration::from_secs(h * 3600);
+        for (d, at) in [("seed-1", now), ("seed-2", hours(10))] {
+            let taken = std::fs::File::create(root.join(d).join(TAKEN)).unwrap();
+            taken.set_modified(at).unwrap();
+        }
+        assert_eq!(untaken(&root, hours(1)), Vec::<PathBuf>::new());
+        let old = untaken(&root, hours(25));
+        assert_eq!(old, [root.join("F0001"), root.join("seed-1")]);
+        assert!(untaken(&root.join("missing"), hours(25)).is_empty());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     /// spec 040 FR48: a cached slean run that failed its test is run anew, a passing one and any
