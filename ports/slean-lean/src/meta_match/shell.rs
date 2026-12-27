@@ -372,7 +372,9 @@ fn process_core(
         // are options and which are values or belong to a program run with --run.
         'X' => {
             crate::elab::proof_cache::disable();
-            return Ok(opts);
+            // (a file's worker of the language server is a process of its own)
+            let forwarded = forward(&opts, "--no-proof-cache".to_string());
+            return Ok(opts.with_forwarded_args(forwarded));
         }
         'e' => {
             // undocumented
