@@ -27,6 +27,12 @@ equal: `addMag_normal` and `shlMag_normal` say so of sums and shifts to the left
 | `shrMag` | `engines/slean-rt/src/nat.rs` `big_shiftr` | `7dc46d80` |
 | `Held`, with a sign | `engines/slean-rt/src/nat.rs` `integer` | `c44ab4f9` |
 | `Held`, with a sign | `engines/slean-rt/src/nat.rs` `signed_mag` | `22da33da` |
+| what `write` says are the limbs | `engines/slean-base/src/number.rs` `Natural::written` | `052a6684` |
+| `addMag` | `engines/slean-base/src/number.rs` `Natural::plus` | `ed71f290` |
+| `natSub` | `engines/slean-base/src/number.rs` `Natural::minus` | `c0e009b3` |
+| `andMag` | `engines/slean-base/src/number.rs` `Natural::and` | `616f6557` |
+| `orMag` | `engines/slean-base/src/number.rs` `Natural::or` | `3e49c3bb` |
+| `xorMag` | `engines/slean-base/src/number.rs` `Natural::xor` | `b966222d` |
 | `intNeg_right` | `engines/slean-rt/src/nat.rs` `int_big_neg` | `fe45f830` |
 | `intSum` | `engines/slean-rt/src/nat.rs` `int_sum` | `8c3a70be` |
 | `intSum` | `engines/slean-rt/src/nat.rs` `int_big_add` | `a21609de` |
