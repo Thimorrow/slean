@@ -451,9 +451,14 @@ pub fn pow_mag_into(base: &[u64], e: usize, out: &mut [u64]) -> usize {
         k if e == 2 => k / 64 * 64,
         k => k,
     };
-    let moved;
-    let odd = match twos % 64 {
-        0 => &base[twos / 64..],
+    let (word, moved);
+    let odd = match (twos % 64, base) {
+        (0, _) => &base[twos / 64..],
+        // (a word's odd part in a word)
+        (k, &[x]) => {
+            word = [x >> k];
+            &word[..]
+        }
         _ => {
             moved = shr_mag(base, twos);
             &moved[..]

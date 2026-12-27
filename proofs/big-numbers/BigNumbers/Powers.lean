@@ -10,7 +10,7 @@ kernel and `Meta` compute: a table that's a number read by `x / 2 ^ (w * i) % 2 
 
 | here | in the code | as read |
 |---|---|---|
-| `powMag` | `engines/slean-base/src/mag.rs` `pow_mag_into` | `ca767ac0` |
+| `powMag` | `engines/slean-base/src/mag.rs` `pow_mag_into` | `26263f77` |
 | `square_right`; else `powMag` | `engines/slean-base/src/mag.rs` `pow_mag` | `7cee67c9` |
 | `pow_room_right`, `pow_room_products` | `engines/slean-base/src/mag.rs` `pow_room` | `9218acfd` |
 | `log2Exact` | `engines/slean-base/src/mag.rs` `log2_exact` | `19c5a6b9` |
