@@ -89,11 +89,12 @@ names! {
     N_LET_CTX = "ctx";
 }
 
-fn app_n(f: Expr, args: impl IntoIterator<Item = Expr>) -> Expr {
+pub(crate) fn app_n(f: Expr, args: impl IntoIterator<Item = Expr>) -> Expr {
     args.into_iter().fold(f, Expr::app)
 }
 
-fn rfl_true() -> Expr {
+/// `eagerReflBoolTrue`
+pub(crate) fn rfl_true() -> Expr {
     crate::lean_globals::lean::expr::EAGER_REFL_BOOL_TRUE
         .get()
         .clone()

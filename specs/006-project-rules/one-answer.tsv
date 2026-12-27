@@ -347,7 +347,6 @@ number-cut	ports/slean-lean/src/grind/goal_fields.rs	3
 number-cut	ports/slean-lean/src/grind/goal_types.rs	3
 number-cut	ports/slean-lean/src/grind/homomorphism.rs	3
 number-cut	ports/slean-lean/src/grind/norm_sym_procs.rs	2
-number-cut	ports/slean-lean/src/grind/order/order_m.rs	7
 number-cut	ports/slean-lean/src/grind/proj.rs	1
 number-cut	ports/slean-lean/src/grind/solver_ext.rs	2
 number-cut	ports/slean-lean/src/grind/types_misc2.rs	1

@@ -140,6 +140,8 @@ pub(crate) struct EGraphSlot {
     hom_unint: Table<usize, ()>,
     /// The terms without a node that have parents, by address.
     pub(super) unint: Table<usize, Expr>,
+    /// The paths and constraints of the order solver.
+    pub(crate) order: super::order::store::Store,
     /// What the goal's Lean fields hold; `None` while they were never filled.
     pub(super) filled: Option<Box<super::goal_fields::Filled>>,
 }
@@ -563,6 +565,7 @@ impl ManagedValue for EGraphSlot {
         for o in self.filled.iter().flat_map(|f| f.objs()) {
             f(o);
         }
+        self.order.visit_objs(f);
     }
 }
 
