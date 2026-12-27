@@ -118,3 +118,19 @@ pub fn digits_by_bits(x: &[u64], k: usize) -> Vec<u8> {
     let n = bit_length(x).div_ceil(k).max(1);
     (0..n).rev().map(|i| bits_at(x, k * i, k) as u8).collect()
 }
+
+/// The limbs that a number of `w` bits has, one at least, mixed from the highest one down, for the runtime's `hash` of a `BitVec` and bv_decide's. Of
+/// the highest one past 64 bits only the bits below the bit `w` count (Lean's `setWidth` at each step), so a number too long for its width counts as
+/// its remainder. One below zero, which `unsafe` code can make (spec 010 FR87), has its sign on each limb.
+pub fn hash_bits(x: &[u64], w: usize, below_zero: bool) -> u64 {
+    let n = limbs_for(w).max(1);
+    let limb = |i| x.get(i).copied().unwrap_or(0);
+    let signed = |x: u64| if below_zero { x.wrapping_neg() } else { x };
+    let highest = match n {
+        1 => limb(0),
+        _ => limb(n - 1) & u64::MAX >> (63 - (w - 1) % 64),
+    };
+    (0..n - 1).rev().fold(signed(highest), |h, i| {
+        crate::hash::mix_hash(signed(limb(i)), h)
+    })
+}

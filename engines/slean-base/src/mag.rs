@@ -15,7 +15,7 @@ mod pow_mod;
 mod sqrt;
 
 pub use bits::{
-    append_into, bits_at, count_ones, digits_by_bits, extract_into, keep_low, limbs_for,
+    append_into, bits_at, count_ones, digits_by_bits, extract_into, hash_bits, keep_low, limbs_for,
     low_mag_into, neg_low, not_low, ones_above, reverse_into, shl_low_into, sub_low_into,
     trailing_zeros,
 };

@@ -43,7 +43,8 @@ does: `any_bits_are_as_in_stock_lean`, slean-init.)
 | `clz` | `engines/slean-rt/src/bits.rs` `clz` | `fad25db4` |
 | `ctz` | `engines/slean-rt/src/bits.rs` `ctz` | `f1fba55f` |
 | `cpop` | `engines/slean-rt/src/bits.rs` `cpop` | `e88510e8` |
-| `hash` | `engines/slean-rt/src/bits.rs` `hash` | `4969344d` |
+| `hash` | `engines/slean-base/src/mag/bits.rs` `hash_bits` | `e89cce4d` |
+| `hash` | `engines/slean-rt/src/bits.rs` `hash` | `cdeaabd4` |
 | `adc` | `engines/slean-rt/src/bits.rs` `adc` | `635760ec` |
 -/
 

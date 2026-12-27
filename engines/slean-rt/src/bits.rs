@@ -9,12 +9,11 @@
 use crate::nat::{is_leans, mag, number};
 use lean_obj::{Int, Nat};
 use lean_types::{Boxed, BoxedApi as _, List, ListApi as _, Prod, ProdApi as _};
-use slean_base::hash::mix_hash;
 use slean_base::mag::{
     add_mag_into, append_into, bit, bit_length, bits_at, cmp_mag, count_ones, digits_by_bits,
-    extract_into, keep_low, limbs_for, low_mag_into, mul_mag_into, neg_low, not_low, ones_above,
-    reverse_into, shl_low_into, shl_mag_into, shl_room, shr_mag_into, sub_low_into, sub_mag_into,
-    to_decimal, trailing_zeros,
+    extract_into, hash_bits, keep_low, limbs_for, low_mag_into, mul_mag_into, neg_low, not_low,
+    ones_above, reverse_into, shl_low_into, shl_mag_into, shl_room, shr_mag_into, sub_low_into,
+    sub_mag_into, to_decimal, trailing_zeros,
 };
 use std::cmp::Ordering;
 
@@ -356,18 +355,7 @@ pub fn hash(w: &Nat, x: &Nat) -> u64 {
         // (Lean's own code comes to the end of the stack there: it calls itself for each 64 bits)
         slean_rt_core::object::internal_panic(b"BitVec.hash: the width is too big");
     };
-    let n = limbs_for(w).max(1);
-    let limb = |i| x.get(i).copied().unwrap_or(0);
-    // (a number below zero has its sign on each limb)
-    let signed = |x: u64| if below_zero { x.wrapping_neg() } else { x };
-    // (past 64 bits only those below the bit `w` count, and up to there the whole limb)
-    let highest = match n {
-        1 => limb(0),
-        _ => limb(n - 1) & u64::MAX >> (63 - (w - 1) % 64),
-    };
-    (0..n - 1)
-        .rev()
-        .fold(signed(highest), |h, i| mix_hash(signed(limb(i)), h))
+    hash_bits(&x, w, below_zero)
 }
 
 /// `BitVec.adc x y c` (`slean_bit_vec_adc`): whether the sum with `c` goes past `w` bits, and what stays of it.
