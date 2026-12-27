@@ -135,7 +135,8 @@ pub(crate) fn mix2(x: u64, y: u64) -> u64 {
 /// Results cached on a value.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Memo {
-    /// `whnf_core`: its full form, `V::NONE` if not found.
+    /// `whnf_core`: its full form, `V::NONE` if not found. For an application of a constant, which has none in Lean's table, that of what it led to
+    /// ([`super::Vk::keep_reduct_form`]).
     pub whnf_core: V,
     /// `whnf`.
     pub whnf: V,
