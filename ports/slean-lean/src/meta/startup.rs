@@ -122,6 +122,53 @@ pub fn register_simple_scoped_env_extension_ex(
     track_gen: bool,
     log_writes: bool,
 ) -> Result<lean_obj::Obj, lean_types::init::system::io_error::Error> {
+    let descr = simple_descr(
+        name,
+        add_entry,
+        initial,
+        finalize_import,
+        export_entry,
+        track_gen,
+        log_writes,
+    );
+    crate::env::scoped_env_extension::register_simple_scoped_env_extension(descr)
+        .map(lean_obj::Value::from_obj)
+}
+
+/// The same of an extension whose state is a table of `kind` (spec 012 FR5), with `finalizeImport := id`.
+pub fn register_table(
+    name: lean_types::init::prelude::Name,
+    add_entry: impl Fn(lean_obj::Obj, lean_obj::Obj) -> lean_obj::Obj + Send + Sync + 'static,
+    initial: lean_obj::Obj,
+    export_entry: impl Fn(lean_obj::Obj, lean_obj::Obj) -> lean_obj::Obj + Send + Sync + 'static,
+    track_gen: bool,
+    log_writes: bool,
+    kind: &'static slean_tables::Kind,
+) -> Result<lean_obj::Obj, lean_types::init::system::io_error::Error> {
+    let descr = simple_descr(
+        name,
+        add_entry,
+        initial,
+        |s| s,
+        export_entry,
+        track_gen,
+        log_writes,
+    );
+    crate::env::scoped_env_extension::register_table(descr, kind).map(lean_obj::Value::from_obj)
+}
+
+fn simple_descr(
+    name: lean_types::init::prelude::Name,
+    add_entry: impl Fn(lean_obj::Obj, lean_obj::Obj) -> lean_obj::Obj + Send + Sync + 'static,
+    initial: lean_obj::Obj,
+    finalize_import: impl Fn(lean_obj::Obj) -> lean_obj::Obj + Send + Sync + 'static,
+    export_entry: impl Fn(lean_obj::Obj, lean_obj::Obj) -> lean_obj::Obj + Send + Sync + 'static,
+    track_gen: bool,
+    log_writes: bool,
+) -> lean_types::lean::scoped_env_extension::SimpleScopedEnvExtensionDescr<
+    lean_obj::Obj,
+    lean_obj::Obj,
+> {
     use lean_obj::Value as _;
     use lean_obj::closure::Closure;
 
@@ -150,10 +197,7 @@ pub fn register_simple_scoped_env_extension_ex(
         log_writes,
         <lean_types::Option<lean_obj::Obj> as lean_types::OptionApi<lean_obj::Obj>>::none(),
     );
-    crate::env::scoped_env_extension::register_simple_scoped_env_extension(lean_obj::retype(
-        lean_obj::Shared::new(descr).into_inner(),
-    ))
-    .map(lean_obj::Value::from_obj)
+    lean_obj::retype(lean_obj::Shared::new(descr).into_inner())
 }
 
 /// `exportEntry?`'s default, `fun _ a => .uniform (some a)`.

@@ -784,7 +784,7 @@ pub fn init_fn_unification_hint_extension()
             )
             .into_obj()
         },
-        lean_obj::Value::into_obj(crate::meta::discr_tree::basic::empty()),
+        lean_obj::Value::into_obj(crate::meta::discr_tree::basic::no_entries()),
         |s| s,
         export_uniform,
         true,
@@ -979,7 +979,7 @@ fn empty_instances() -> lean_types::lean::meta::instances::Instances {
         use slean_rt::containers::PersistentHashSetExt as _;
         Instances::mk(
             lean_obj::Value::from_obj(lean_obj::Value::into_obj(
-                crate::meta::discr_tree::basic::empty(),
+                crate::meta::discr_tree::basic::no_entries(),
             )),
             empty_phash_map(),
             lean_obj::Value::into_obj(
@@ -1004,7 +1004,7 @@ pub fn init_fn_instance_extension()
 -> Result<lean_obj::Obj, lean_types::init::system::io_error::Error> {
     use lean_obj::Value as _;
     use lean_types::lean::meta::instances::{InstanceEntry, InstanceEntryApi as _, Instances};
-    register_simple_scoped_env_extension_ex(
+    super::startup::register_table(
         crate::core::rt::names::name(&["Lean", "Meta", "instanceExtension"]),
         |s, e| {
             crate::meta::instances::add_instance_entry(
@@ -1014,7 +1014,6 @@ pub fn init_fn_instance_extension()
             .into_obj()
         },
         empty_instances().into_obj(),
-        |s| s,
         |_env, e| {
             use lean_types::OptionApi as _;
             use lean_types::lean::environment::{OLeanEntries, OLeanEntriesApi as _};
@@ -1033,6 +1032,7 @@ pub fn init_fn_instance_extension()
         },
         true,
         false,
+        &slean_tables::INSTANCES,
     )
 }
 
