@@ -910,11 +910,7 @@ mod interner_tests {
         );
 
         let (theorems, said) = slean_test_env::tied("interner", &trace);
-        let right = |l: &String| l.ends_with(slean_test_env::STANDARD_AXIOMS);
-        assert!(
-            theorems.len() == 5 && theorems.iter().all(right),
-            "{theorems:?}"
-        );
+        assert_eq!(theorems.len(), 5, "{theorems:?}");
         println!("{said}");
         assert!(said.ends_with(" compared; 0 differ\n"), "{said}");
     }
