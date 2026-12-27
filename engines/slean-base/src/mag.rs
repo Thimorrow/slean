@@ -20,7 +20,7 @@ pub use bits::{
     trailing_zeros,
 };
 pub use decimal::{decimal_room, from_decimal, from_decimal_into, to_decimal, word_from_decimal};
-pub use gcd::{gcd_mag, gcd_words};
+pub use gcd::{gcd_mag, gcd_wide, gcd_words};
 pub use pow_mod::pow_mod_mag;
 pub use sqrt::{sqrt_mag, sqrt_mag_into};
 

@@ -44,6 +44,9 @@ const LIMITS: Limits = Limits {
 /// `gcd a b` of magnitudes. The twos are taken out first, as GMP does: of a number and a power of two, as the parts of a dyadic fraction are, nothing
 /// is left to do then.
 pub fn gcd_mag(a: &[u64], b: &[u64]) -> Vec<u64> {
+    if let Some(g) = gcd_wide(a, b) {
+        return of_wide(g);
+    }
     let (a, b) = if a.len() >= b.len() { (a, b) } else { (b, a) };
     match b {
         [] => a.to_vec(),
@@ -58,6 +61,24 @@ pub fn gcd_mag(a: &[u64], b: &[u64]) -> Vec<u64> {
             }
         }
     }
+}
+
+/// `gcd a b` of numbers of two limbs at most, in a word or two, without room of its own; `None` for longer ones. Of two single limbs a division
+/// comes first where one is more than `2^16` times the other, since the differences take one bit at a time at least.
+pub fn gcd_wide(a: &[u64], b: &[u64]) -> Option<u128> {
+    let (a, b) = if a.len() >= b.len() { (a, b) } else { (b, a) };
+    Some(match (a, b) {
+        (&[], []) => 0,
+        (&[p], []) => p.into(),
+        (&[p0, p1], []) => wide(p0, p1),
+        (&[p], &[d]) => match d < p >> 16 {
+            true => gcd_limb(d, p % d).into(),
+            false => gcd_limb(p, d).into(),
+        },
+        (&[_, _], &[d]) => gcd_limb(d, rem_limb(a, d)).into(),
+        (&[p0, p1], &[q0, q1]) => gcd_words(wide(p0, p1), wide(q0, q1)),
+        _ => return None,
+    })
 }
 
 /// `gcd a b` of two numbers that aren't 0.
@@ -111,25 +132,39 @@ pub fn gcd_words(u: u128, v: u128) -> u128 {
     }
     let twos = (u | v).trailing_zeros();
     let (mut u, mut v) = (u >> u.trailing_zeros(), v >> v.trailing_zeros());
-    // (of two odd numbers: the smaller one, and the odd part of their difference)
+    // (of two odd numbers: the smaller one, and the odd part of their difference, whose twos are those of `u ^ v`'s low word; where that's 0, those
+    // of the difference's high word)
     while (u | v) >> 64 != 0 {
-        if u == v {
-            return u << twos;
+        let low = u as u64 ^ v as u64;
+        if low == 0 {
+            if u == v {
+                return u << twos;
+            }
+            let high = (u.abs_diff(v) >> 64) as u64;
+            v = v.min(u);
+            u = u128::from(high >> high.trailing_zeros());
+            continue;
         }
         let (d, below) = u.overflowing_sub(v);
+        let e = v.wrapping_sub(u);
         v = if below { u } else { v };
-        u = if below { d.wrapping_neg() } else { d } >> d.trailing_zeros();
+        u = (if below { e } else { d }) >> low.trailing_zeros();
     }
     u128::from(gcd_odd(u as u64, v as u64)) << twos
 }
 
+/// [`gcd_words`] of two odd words: the twos of the difference are those of `u ^ v`, which is there beside it, not after it.
 fn gcd_odd(mut u: u64, mut v: u64) -> u64 {
-    while u != v {
+    loop {
+        let x = u ^ v;
+        if x == 0 {
+            return v;
+        }
         let (d, below) = u.overflowing_sub(v);
+        let e = v.wrapping_sub(u);
         v = if below { u } else { v };
-        u = if below { d.wrapping_neg() } else { d } >> d.trailing_zeros();
+        u = (if below { e } else { d }) >> x.trailing_zeros();
     }
-    u
 }
 
 fn gcd_limb(u: u64, v: u64) -> u64 {
@@ -621,6 +656,30 @@ mod tests {
             assert_eq!(gcd_words(a, b), g);
             assert_eq!(gcd_words(a * c, b * c), g * c);
             assert_eq!((gcd_words(a, 0), gcd_words(0, a * b)), (a, a * b));
+        }
+        // two words whose low words are the same, once and again on the way
+        for i in 0..4000u64 {
+            let (low, a, b) = (
+                rng.bits() | 1,
+                rng.bits() >> (i % 64),
+                rng.bits() >> (i % 61),
+            );
+            let (u, v) = (
+                (u128::from(a) << 64) | u128::from(low),
+                (u128::from(b) << 64) | u128::from(low),
+            );
+            let (mut g, mut h) = (u, v);
+            while h > 0 {
+                (g, h) = (h, g % h);
+            }
+            assert_eq!(gcd_words(u, v), g, "{u} {v}");
+            assert_eq!(gcd_words(u << (i % 50), v << (i % 37)), {
+                let (mut g, mut h) = (u << (i % 50), v << (i % 37));
+                while h > 0 {
+                    (g, h) = (h, g % h);
+                }
+                g
+            });
         }
         assert_eq!(gcd_words(0, 0), 0);
         assert_eq!(gcd_words(u128::MAX, u64::MAX.into()), u64::MAX.into());

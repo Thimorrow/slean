@@ -10,9 +10,10 @@ use lean_obj::{Int, LString, Nat, Value};
 use lean_types::OptionApi as _;
 use lean_types::init::data::string::defs::Slice;
 use slean_base::mag::{
-    add_mag_into, and_mag_into, bit_length, cmp_mag, divrem_mag, gcd_mag, gcd_words, log2_exact,
-    low_mag_into, mul_mag_into, or_mag_into, pow_mag_into, pow_room, shl_mag_into, shl_room,
-    shr_mag_into, sqrt_mag_into, sub_mag, sub_mag_into, to_decimal, try_sub_mag_into, xor_mag_into,
+    add_mag_into, and_mag_into, bit_length, cmp_mag, divrem_mag, gcd_mag, gcd_wide, gcd_words,
+    log2_exact, low_mag_into, mul_mag_into, or_mag_into, pow_mag_into, pow_room, shl_mag_into,
+    shl_room, shr_mag_into, sqrt_mag_into, sub_mag, sub_mag_into, to_decimal, try_sub_mag_into,
+    xor_mag_into,
 };
 use slean_base::number::{Integer, Natural};
 use slean_rt_core::nat::mpz_len;
@@ -528,7 +529,12 @@ pub fn gcd(a: &Nat, b: &Nat) -> Nat {
     if let (Some(x), Some(y)) = (a.to_small(), b.to_small()) {
         return Nat::small(gcd_words(x as u128, y as u128) as usize);
     }
-    of(&gcd_mag(&mag(a), &mag(b)))
+    let (x, y) = (mag(a), mag(b));
+    if let Some(g) = gcd_wide(&x, &y) {
+        // (two words at most: no room of its own)
+        return Nat::from_limbs(&digits(g));
+    }
+    of(&gcd_mag(&x, &y))
 }
 
 /// `Nat.log2 a` (`lean_nat_log2`).
