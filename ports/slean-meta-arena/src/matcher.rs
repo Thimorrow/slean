@@ -4,12 +4,13 @@
 //! (`whnfMatcher`). A result headed by an alternative's variable selects it.
 
 use crate::infer::{has_plain_levels, matcher_alternatives};
-use crate::{ArenaCtx, Checker, Config, R, Throw, Transparency, Vars};
+use crate::{ArenaCtx, Below, Checker, Config, R, Throw, Transparency, Vars};
 use slean_base::name;
 use slean_kernel::error::LocalDecl;
 use slean_kernel::expr::{instantiate_lparams, replace};
 use slean_kernel::walk;
-use slean_term::{BinderInfo, ExprId, ExprView, LevelId, NameId, Terms, TermsMut as _};
+use slean_term::{BinderInfo, ExprId, ExprView, LevelsId, NameId, Terms, TermsMut as _};
+use std::cell::Cell;
 use std::rc::Rc;
 
 /// What a matcher takes, as its `MatcherInfo` says.
@@ -37,10 +38,40 @@ pub enum Matched {
 pub struct Matcher {
     params: Vec<NameId>,
     /// Its value, with nested `dite`s unfolded (`unfoldNestedDIte`) where it's asked for below `default`.
-    value: ExprId,
+    value: AtLevels,
     shape: Shape,
     /// `None` when the value isn't a `fun` of as many binders as it has arguments up to the last alternative.
     body: Option<Body>,
+    /// What's below the `fun`s of the term that's reduced, [`Body::lam`] or the value.
+    below: Option<Below>,
+}
+
+/// A term with a matcher's universe parameters, and what it was with the levels that it was last asked for at in their places: most
+/// matchers are always at the same ones.
+pub(crate) struct AtLevels {
+    term: ExprId,
+    last: Cell<Option<(LevelsId, ExprId)>>,
+}
+
+impl AtLevels {
+    fn of(term: ExprId) -> Self {
+        let last = Cell::new(None);
+        AtLevels { term, last }
+    }
+
+    /// `term`, `us` in the places of `params`.
+    fn at<C: ArenaCtx>(&self, chk: &mut Checker<'_, C>, params: &[NameId], us: LevelsId) -> ExprId {
+        if params.is_empty() {
+            return self.term;
+        }
+        if let Some((_, e)) = self.last.get().filter(|l| l.0 == us) {
+            return e;
+        }
+        let levels = chk.st.levels(us).to_vec();
+        let e = chk.instantiate_level_params(self.term, params, &levels);
+        self.last.set(Some((us, e)));
+        e
+    }
 }
 
 /// A matcher's value with its alternatives' variables in place: `fun params motive discrs => body[alts := alts]`, the alternatives
@@ -49,7 +80,7 @@ pub struct Matcher {
 /// alternatives' leaves; a result headed by a placeholder selects that alternative. Nothing in `whnf`'s iota path infers an
 /// alternative's type: a placeholder's is a constant no environment has, so a use of it declines.
 struct Body {
-    lam: ExprId,
+    lam: AtLevels,
     alts: Vec<ExprId>,
 }
 
@@ -81,24 +112,40 @@ pub fn reduce_matcher<C: ArenaCtx>(
         cfg.transparency,
         Transparency::Reducible | Transparency::Instances | Transparency::Implicit
     );
-    let mut us = chk.st.levels(us).to_vec();
-    let Some(matcher) = matcher(chk, c, &mut us, shape, reducible)? else {
+    let Some(matcher) = matcher(chk, c, us, shape, reducible)? else {
         return Ok(Matched::Not);
     };
+    let params = &*matcher.params;
     // `forallBoundedTelescope (← inferType auxApp) numAlts`, `auxApp` the value applied to the prefix: a variable for each
     // alternative.
-    let levels = (&*matcher.params, &*us);
-    let hs = matcher_alternatives(chk, matcher.value, levels, &args[..prefix], num_alts)?;
+    let value = |chk: &mut Checker<'_, C>| matcher.value.at(chk, params, us);
+    let at_params = (matcher.value.term, params);
+    let hs = matcher_alternatives(chk, at_params, us, value, &args[..prefix], num_alts)?;
     let body = matcher.body.as_ref();
     let alts = body.map_or(&hs, |b| &b.alts);
-    let levels = (matcher.params.clone(), us);
     let at_matcher = Config {
         can_unfold_at_matcher: cfg.can_unfold_at_matcher || reducible,
         ..cfg
     };
-    let r = C::with_config(chk, at_matcher, |chk| match body {
-        Some(body) => chk.whnf_applied(body.lam, levels, &args[..prefix]),
-        None => chk.whnf_applied(matcher.value, levels, &[&args[..prefix], &hs].concat()),
+    let r = C::with_config(chk, at_matcher, |chk| {
+        let (f, more): (_, &[ExprId]) = body.map_or((&matcher.value, &hs), |b| (&b.lam, &[]));
+        let has_mvar = |&a: &ExprId| chk.st.expr(a).has_expr_mvar();
+        if args[..prefix].iter().any(has_mvar)
+            && matcher
+                .below
+                .is_some_and(|b| b.is_wide(chk, prefix + more.len()))
+        {
+            let levels = match params {
+                [] => Vec::new(),
+                _ => chk.st.levels(us).to_vec(),
+            };
+            let args = [&args[..prefix], more].concat();
+            return chk.whnf_applied(f.term, (params.to_vec(), levels), &args);
+        }
+        let f = f.at(chk, params, us);
+        let e = chk.st.mk_apps(f, &args[..prefix]);
+        let e = chk.st.mk_apps(e, more);
+        chk.whnf(e)
     })?;
     let mut rargs = Vec::new();
     let rf = chk.st.app_spine(r, &mut rargs);
@@ -117,24 +164,25 @@ pub fn reduce_matcher<C: ArenaCtx>(
     }))
 }
 
-/// The matcher `c`, which has as many universe parameters as `us` are; kept from one question to the next. `us` is empty after it
-/// where the matcher is one at these levels alone.
+/// The matcher `c`, which has as many universe parameters as `us` are; kept from one question to the next. It has none where it's a
+/// matcher at these levels alone.
 fn matcher<C: ArenaCtx>(
     chk: &mut Checker<'_, C>,
     c: NameId,
-    us: &mut Vec<LevelId>,
+    us: LevelsId,
     shape: Shape,
     reducible: bool,
 ) -> R<Option<Rc<Matcher>>> {
     if let Some(known) = C::known_matcher(chk, c, reducible)
         && known.shape == shape
     {
-        return Ok(Some(known).filter(|m| m.params.len() == us.len()));
+        return Ok(Some(known).filter(|m| m.params.len() == chk.st.levels(us).len()));
     }
     let Some(ci) = chk.find_or_load_const(c) else {
         return Ok(None);
     };
     let mut params = ci.cval().level_params.clone();
+    let us = chk.st.levels(us).to_vec();
     if params.len() != us.len() {
         return Ok(None);
     }
@@ -147,18 +195,20 @@ fn matcher<C: ArenaCtx>(
     let dites_value = dite.and_then(|d| chk.constant_value(d));
     let shared = dites_value.is_none_or(|d| has_plain_levels(chk, d));
     if !shared {
-        value = chk.instantiate_level_params(value, &params, us);
+        value = chk.instantiate_level_params(value, &params, &us);
         params.clear();
-        us.clear();
     }
     if let Some(dite) = dite {
         value = unfold_nested_dite(chk, dite, value);
     }
+    let body = shared.then(|| body(chk, value, shape)).flatten();
+    let below = Below::of(&chk.st, body.as_ref().map_or(value, |b| b.lam.term));
     let matcher = Rc::new(Matcher {
         params,
-        value,
+        value: AtLevels::of(value),
         shape,
-        body: shared.then(|| body(chk, value, shape)).flatten(),
+        body,
+        below,
     });
     if shared {
         C::keep_matcher(chk, c, reducible, matcher.clone());
@@ -199,6 +249,7 @@ fn body<C: ArenaCtx>(chk: &mut Checker<'_, C>, value: ExprId, shape: Shape) -> O
     for &(n, t, bi) in binders.iter().rev() {
         lam = chk.st.mk_lam(n, t, lam, bi);
     }
+    let lam = AtLevels::of(lam);
     Some(Body { lam, alts })
 }
 

@@ -26,15 +26,17 @@ is made for it. slean stops where the application isn't wide any more, or after 
 
 ## What's taken for granted
 
-- The application that the steps begin with has no loose variable, and neither has a constant's value or a recursor's rule. (`wide_cases`
+- The application that the steps begin with has no loose variable, and neither has a constant's value or a recursor's rule. (`no_loose`
   looks at the first; a term with a loose variable is no term of `Meta`'s.)
 - A rule goes by nothing but the terms that it's given. The major premise is reduced by the same code as before.
-- An inference gives no metavariable a value (where one did, nothing is kept: `reduction_generation`), and of the names of two levels it
-  asks only whether they're the same. A sum's sides are put in the order of their names: a type with a sum isn't kept, either.
+- An inference that reduces nothing gives no metavariable a value, and of the names of two levels it asks only whether they're the same. (A
+  sum's sides are put in the order of their names: a type with a sum isn't kept.) One that reduces something isn't kept (`reductions`): it
+  could give a level a value, and `Meta` has what a closed term reduces to and what arguments a function takes by the levels in them, so
+  that the next ones take the generator's names again where these didn't.
 
 | here | in the code | as read |
 |---|---|---|
-| `At.Goes`, one move after the other | `ports/slean-meta-arena/src/unmade.rs` `reduce` | `2a8dd189` |
+| `At.Goes`, one move after the other | `ports/slean-meta-arena/src/unmade.rs` `reduce` | `4d5be4f6` |
 | `At.Goes.take` | `ports/slean-meta-arena/src/unmade.rs` `Machine::take` | `63ed47d0` |
 | `At.Goes.make`, `Part.of` of what's made | `ports/slean-meta-arena/src/unmade.rs` `Machine::make` | `ab730e14` |
 | `σ[i]?` | `ports/slean-meta-arena/src/unmade.rs` `Machine::lookup` | `40db60a0` |
@@ -43,19 +45,22 @@ is made for it. slean stops where the application isn't wide any more, or after 
 | `us.map g`: the levels that a rule is given | `ports/slean-meta-arena/src/unmade.rs` `Machine::levels` | `3586ad7c` |
 | `.mk r.rhs r.put []`, and `.mk f g []` in `begins` | `ports/slean-meta-arena/src/unmade.rs` `Machine::at_levels` | `00fcb947` |
 | `begins`: its arguments | `ports/slean-meta-arena/src/unmade.rs` `Machine::push_closed` | `78f6c0e3` |
-| `begins`: `closed 0`, and that `beta` and `iota` are on | `ports/slean-meta-arena/src/unmade.rs` `wide_cases` | `c3e51ee7` |
-| `W`: `whnfCore`, which goes on from where the moves end | `ports/slean-meta-arena/src/checker.rs` `Checker::wide_steps` | `a4824bde` |
+| `begins`: `closed 0` | `ports/slean-meta-arena/src/unmade.rs` `no_loose` | `78a24426` |
+| `begins`: that `beta` and `iota` are on | `ports/slean-meta-arena/src/unmade.rs` `reduces` | `9a45930f` |
+| `W`: `whnfCore`, which goes on from where the moves end | `ports/slean-meta-arena/src/checker.rs` `Checker::wide_steps` | `2b0b5722` |
 | the same for an application that nobody made | `ports/slean-meta-arena/src/checker.rs` `Checker::whnf_core_applied` | `f9a8f435` |
-| the same in `whnf` | `ports/slean-meta-arena/src/checker.rs` `Checker::whnf_applied` | `6380b815` |
-| `Rules`: a recursor's | `ports/slean-lean/src/meta/arena.rs` `rec_rule` | `07ff99f0` |
-| `Step.rule` for a recursor | `ports/slean-lean/src/meta/arena.rs` `reduce_rec` | `66d67b38` |
-| `Rules`: whether there's one, and a value | `ports/slean-lean/src/meta/arena.rs` `MetaCtx::head_step` | `75642850` |
-| `unfolded_once`: what's kept of a matcher | `ports/slean-meta-arena/src/matcher.rs` `matcher` | `ede1c50f` |
-| `alternatives_once` | `ports/slean-meta-arena/src/matcher.rs` `body` | `e0282e78` |
+| the same in `whnf` | `ports/slean-meta-arena/src/checker.rs` `Checker::whnf_applied` | `374e5c71` |
+| `Rules`: a recursor's | `ports/slean-lean/src/meta/arena.rs` `rec_rule` | `08aa516e` |
+| `Step.rule` for a recursor | `ports/slean-lean/src/meta/arena.rs` `reduce_rec` | `dc5582f4` |
+| `Rules`: whether there's one, and a value | `ports/slean-lean/src/meta/arena.rs` `MetaCtx::head_step` | `6362ddcc` |
+| `unfolded_once`: what's kept of a matcher | `ports/slean-meta-arena/src/matcher.rs` `matcher` | `228c0d10` |
+| `levels g`, made once for the levels that a matcher was last at | `ports/slean-meta-arena/src/matcher.rs` `AtLevels::at` | `1d9c776d` |
+| `alternatives_once` | `ports/slean-meta-arena/src/matcher.rs` `body` | `ba3d7c36` |
 | `Tm.unfold` | `ports/slean-meta-arena/src/matcher.rs` `unfold_nested_dite` | `66ade61f` |
 | `Tm.Plain`, `Lvl.Plain` | `ports/slean-meta-arena/src/infer.rs` `has_plain_levels` | `92a00195` |
-| `type_once` | `ports/slean-meta-arena/src/infer.rs` `type_at_levels` | `8d365e6b` |
-| `no_two`, and that they're names | `ports/slean-meta-arena/src/infer.rs` `at_new_levels` | `fe6997d2` |
+| `type_once` | `ports/slean-meta-arena/src/infer.rs` `type_at_levels` | `9475378d` |
+| `Prog` has no other step: that the inference reduced nothing | `ports/slean-meta-arena/src/checker.rs` `Checker::whnf` | `c7234c6f` |
+| `no_two`, and that they're names | `ports/slean-meta-arena/src/infer.rs` `at_new_levels` | `23832056` |
 -/
 
 namespace MatchOfManyBranches

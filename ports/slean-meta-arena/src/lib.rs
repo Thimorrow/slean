@@ -56,7 +56,7 @@ pub mod trace;
 pub mod typing;
 mod unmade;
 
-pub use unmade::wide_cases;
+pub use unmade::Below;
 
 pub use checker::{CRef, Checker, Counted, Counts, Overlay, Session};
 pub use ctx::{ReduceCtx, Setting};

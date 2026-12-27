@@ -204,27 +204,30 @@ fn takes_names<C: ArenaCtx>(chk: &Checker<'_, C>, e: ExprId) -> bool {
 }
 
 /// `forallBoundedTelescope (← inferType aux) numAlts`'s variables (`reduceMatcher?`'s alternatives, named by the generator), `aux`
-/// the matcher's `value` at `levels` applied to `prefix`: the telescope's own, outside any local context.
+/// the matcher's `value`, which has the universe parameters `params`, at the levels `us`, as `at_levels` gives it, applied to `prefix`:
+/// the telescope's own, outside any local context.
 pub(crate) fn matcher_alternatives<C: ArenaCtx>(
     chk: &mut Checker<'_, C>,
-    value: ExprId,
-    levels: (&[NameId], &[LevelId]),
+    (value, params): (ExprId, &[NameId]),
+    us: slean_term::LevelsId,
+    at_levels: impl FnOnce(&mut Checker<'_, C>) -> ExprId,
     prefix: &[ExprId],
     num_alts: usize,
 ) -> R<Vec<ExprId>> {
-    let ty = if at_new_levels(chk, value, levels.1, prefix.len()) {
+    let ty = if !params.is_empty() && at_new_levels(chk, value, us, prefix.len()) {
         // `inferType` of the application, which has a metavariable: `inferAppType`, and `Meta`'s cache has no place for it.
         let cfg = crate::defeq::infer_type_config(chk.ctx.config());
         chk.with_inc_rec_depth(|chk| {
             C::with_config(chk, cfg, |chk| {
                 chk.ctx
                     .called(crate::beats::INFER + crate::beats::INFER_PART);
-                let ty = type_at_levels(chk, value, levels)?;
+                let levels = chk.st.levels(us).to_vec();
+                let ty = type_at_levels(chk, value, (params, &levels))?;
                 crate::typing::applied(chk, value, ty, prefix)
             })
         })?
     } else {
-        let value = chk.instantiate_level_params(value, levels.0, levels.1);
+        let value = at_levels(chk);
         let aux = chk.st.mk_apps(value, prefix);
         infer_type(chk, aux)?
     };
@@ -236,18 +239,20 @@ pub(crate) fn matcher_alternatives<C: ArenaCtx>(
 fn at_new_levels<C: ArenaCtx>(
     chk: &mut Checker<'_, C>,
     value: ExprId,
-    levels: &[LevelId],
+    us: slean_term::LevelsId,
     n: usize,
 ) -> bool {
-    let open = |&l: &LevelId| {
-        let is_mvar = matches!(chk.st.level_view(l), slean_term::LevelView::MVar(_));
-        is_mvar && {
-            crate::ensure_level_mvar(chk, l);
-            chk.ctx.mctx().level_value(l).is_none()
-        }
+    let is_mvar = |&l: &LevelId| matches!(chk.st.level_view(l), slean_term::LevelView::MVar(_));
+    if !chk.st.levels(us).iter().all(is_mvar) {
+        return false;
+    }
+    let levels = chk.st.levels(us).to_vec();
+    let has_none = |&l: &LevelId| {
+        crate::ensure_level_mvar(chk, l);
+        chk.ctx.mctx().level_value(l).is_none()
     };
     let twice = (1..levels.len()).any(|i| levels[..i].contains(&levels[i]));
-    if levels.is_empty() || twice || !levels.iter().all(open) {
+    if levels.is_empty() || twice || !levels.iter().all(has_none) {
         return false;
     }
     let mut body = value;
@@ -262,9 +267,10 @@ fn at_new_levels<C: ArenaCtx>(
 }
 
 /// `inferType` of the closed `value` at `levels`, [`at_new_levels`]: `Meta` infers it anew each time. A metavariable without a value
-/// is to that what a parameter is: a name for a level, which nothing in an inference assigns. (Only which of two comes first in a
-/// sum goes by the names, so a type with a sum isn't kept.) So it's done once, for the type at the parameters, and for what it
-/// takes.
+/// is to that what a parameter is: a name for a level. (Only which of two comes first in a sum goes by the names, so a type with a sum
+/// isn't kept.) So it's done once, for the type at the parameters, and for what it takes, where the inference reduces nothing: a
+/// reduction could give a level a value, and `Meta` has the reductions of closed terms, and the arguments of functions, by the levels
+/// in them, so that others take the names again.
 fn type_at_levels<C: ArenaCtx>(
     chk: &mut Checker<'_, C>,
     value: ExprId,
@@ -279,11 +285,11 @@ fn type_at_levels<C: ArenaCtx>(
         return Ok(chk.instantiate_level_params(k.value, params, levels));
     }
     let at = chk.instantiate_level_params(value, params, levels);
-    let state = chk.ctx.reduction_generation();
+    let reductions = chk.reductions;
     let m = chk.meter();
     let (r, frames) = chk.count_frames(|chk| infer_type(chk, at));
     let r = r?;
-    if chk.ctx.reduction_generation() != state {
+    if chk.reductions != reductions {
         return Ok(r);
     }
     let again = chk.effects_since(&m).1;

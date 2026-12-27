@@ -35,7 +35,7 @@ use slean_kernel::error::LocalDecl;
 use slean_kernel::walk::Walk;
 use slean_leanobj::form::{Kept, Term, binder_info_obj};
 use slean_meta_arena::congr_theorems::{CongrArgKind, CongrTheorem};
-use slean_meta_arena::ctx::{Effects, FOREIGN_FVAR, Head, ReduceCtx};
+use slean_meta_arena::ctx::{Effects, FOREIGN_FVAR, Head, ReduceCtx, Rule};
 use slean_meta_arena::form::{self, Quick};
 use slean_meta_arena::matcher::{self, Matched, Matcher, Placeholders};
 use slean_meta_arena::{Counted, Counts, Throw, Vars};
@@ -2962,18 +2962,18 @@ impl ReduceCtx for MetaCtx<'_> {
         Ok(match core_step(chk, c).0 {
             CoreStep::Rec => match chk.find_or_load_const(c).as_deref() {
                 Some(slean_term::decl::ConstantInfo::Rec(rv)) => {
-                    let step = rec_rule(chk, c, ls, rv, n, arg)?;
-                    if let Head::Rule { .. } = step {
-                        chk.count(Counted::Unfold, c);
-                    }
-                    step
+                    let Some(rule) = rec_rule(chk, c, ls, rv, n, arg)? else {
+                        return Ok(Head::Stuck);
+                    };
+                    chk.count(Counted::Unfold, c);
+                    Head::Rule(rule, rv.cval.level_params.clone())
                 }
                 _ => Head::Other,
             },
             CoreStep::AuxDef => match chk.head_value(c, ls)? {
-                Some((value, params)) => {
+                Some((value, d)) => {
                     chk.count(Counted::Unfold, c);
-                    Head::Unfolds(value, params)
+                    Head::Unfolds(value, d.cval().level_params.clone())
                 }
                 None => Head::Other,
             },
@@ -3243,10 +3243,16 @@ fn core_step(
     CoreStep,
     Option<lean_types::lean::meta::r#match::matcher_info::MatcherInfo>,
 ) {
+    let known = with_const_facts(chk, c, |facts, env| {
+        (!facts.named_matcher)
+            .then(|| heads::core_step(facts.kind(env), || false, || facts.aux_recursor(env)))
+    });
+    if let Some(step) = known {
+        return (step, None);
+    }
     let facts = const_facts(chk, c);
     let env = &chk.ctx.env;
-    let said = facts.named_matcher.then(|| said(chk, c));
-    let matcher = said.and_then(|s| s.matcher(env, &facts).cloned());
+    let matcher = said(chk, c).matcher(env, &facts).cloned();
     let step = heads::core_step(
         facts.kind(env),
         || matcher.is_some(),
@@ -3266,20 +3272,12 @@ fn reduce_rec(
     let TExprView::Const(_, rls) = chk.st.expr_view(chk.st.app_head(e)) else {
         return Ok(None);
     };
-    let step = rec_rule(chk, rec_name, rls, rv, args.len(), &mut |_, i| args[i])?;
-    let Head::Rule {
-        rhs,
-        params,
-        before,
-        fields,
-        major,
-    } = step
-    else {
+    let Some(r) = rec_rule(chk, rec_name, rls, rv, args.len(), &mut |_, i| args[i])? else {
         return Ok(None);
     };
     let levels: Vec<LevelId> = chk.st.levels(rls).to_vec();
-    let mut rhs = chk.instantiate_level_params(rhs, &params, &levels);
-    for args in [&args[..before], &fields, &args[major + 1..]] {
+    let mut rhs = chk.instantiate_level_params(r.rhs, &rv.cval.level_params, &levels);
+    for args in [&args[..r.before], &r.fields, &args[r.major + 1..]] {
         rhs = chk.st.mk_apps(rhs, args);
     }
     Ok(Some(rhs))
@@ -3287,7 +3285,7 @@ fn reduce_rec(
 
 /// `reduceRec` on the checker (Lean/Meta/WHNF.lean), of an application to `n` arguments: the major premise reduced (`whnf`, at
 /// `all` for `Acc.rec` and `WellFounded.rec` at `default`), turned into a constructor application when it can be (`toCtorWhenK`,
-/// `toCtorIfLit`, `cleanupNatOffsetMajor`, `toCtorWhenStructure`), then the rule of its constructor.
+/// `toCtorIfLit`, `cleanupNatOffsetMajor`, `toCtorWhenStructure`), then the rule of its constructor. `None`: it has none.
 fn rec_rule<'a, 'c>(
     chk: &mut slean_meta_arena::Checker<'a, MetaCtx<'c>>,
     rec_name: NameId,
@@ -3295,11 +3293,11 @@ fn rec_rule<'a, 'c>(
     rv: &slean_term::decl::RecursorVal,
     n: usize,
     arg: &mut dyn FnMut(&mut slean_meta_arena::Checker<'a, MetaCtx<'c>>, usize) -> ExprId,
-) -> slean_meta_arena::R<Head> {
+) -> slean_meta_arena::R<Option<Rule>> {
     use TransparencyMode as T;
     let major_idx = rv.major_idx();
     if major_idx >= n {
-        return Ok(Head::Stuck);
+        return Ok(None);
     }
     let major = arg(chk, major_idx);
     let rname = chk.ctx.name_obj(&chk.st, rec_name);
@@ -3333,22 +3331,21 @@ fn rec_rule<'a, 'c>(
     let mut margs = Vec::new();
     let mh = chk.st.app_spine(major, &mut margs);
     let TExprView::Const(ctor, _) = chk.st.expr_view(mh) else {
-        return Ok(Head::Stuck);
+        return Ok(None);
     };
     let Some(rule) = rv.rules.iter().find(|r| r.ctor == ctor) else {
-        return Ok(Head::Stuck);
+        return Ok(None);
     };
-    let params = &rv.cval.level_params;
-    if chk.st.levels(rls).len() != params.len() || margs.len() < rule.nfields as usize {
-        return Ok(Head::Stuck);
+    let (nparams, nfields) = (rv.cval.level_params.len(), rule.nfields as usize);
+    if chk.st.levels(rls).len() != nparams || margs.len() < nfields {
+        return Ok(None);
     }
-    Ok(Head::Rule {
+    Ok(Some(Rule {
         rhs: rule.rhs,
-        params: params.clone(),
         before: rv.first_index_idx(),
-        fields: margs.split_off(margs.len() - rule.nfields as usize),
+        fields: margs.split_off(margs.len() - nfields),
         major: major_idx,
-    })
+    }))
 }
 
 /// `recVal.getMajorInduct`: the inductive type of the recursor's major premise.
@@ -3584,6 +3581,8 @@ pub(crate) struct ConstFacts {
     aux_recursor: std::cell::OnceCell<bool>,
     projection: std::cell::OnceCell<Option<slean_meta_arena::ProjInfo>>,
     kind: std::cell::OnceCell<Option<ConstantKind>>,
+    /// What's below the `fun`s of its value ([`unfold_default`]).
+    below: std::cell::OnceCell<Option<slean_meta_arena::Below>>,
     /// A definition or a theorem whose value the view does not show, as the axiom it shows
     /// ([`slean_meta_arena::ctx::ReduceCtx::const_in_view`]).
     unexposed: std::cell::OnceCell<std::rc::Rc<slean_term::decl::ConstantInfo>>,
@@ -3779,6 +3778,7 @@ fn const_facts(
         aux_recursor: Default::default(),
         projection: Default::default(),
         kind: Default::default(),
+        below: Default::default(),
         unexposed: Default::default(),
     });
     if imported {
@@ -3821,18 +3821,17 @@ fn unfold_default(
     let TExprView::Const(_, ls) = chk.st.expr_view(f) else {
         return Ok(Delta::Stop);
     };
-    let Some((value, params)) = chk.head_value(c, ls)? else {
+    let Some((value, d)) = chk.head_value(c, ls)? else {
         return Ok(Delta::Stop);
     };
     chk.count(Counted::Unfold, c);
-    if applied
-        && matches!(chk.st.expr_view(value), TExprView::Lam(..))
-        && slean_meta_arena::wide_cases(chk, value, &args)
-    {
+    let params = &d.cval().level_params;
+    let below = || *(facts.below).get_or_init(|| slean_meta_arena::Below::of(&chk.st, value));
+    if applied && below().is_some_and(|b| b.funs != 0 && b.is_wide(chk, args.len())) {
         let levels = chk.st.levels(ls).to_vec();
-        return Ok(Delta::Applied(value, (params, levels), args));
+        return Ok(Delta::Applied(value, (params.clone(), levels), args));
     }
-    let value = chk.value_at_levels(f, value, &params);
+    let value = chk.value_at_levels(f, value, params);
     let e1 = beta(chk, value, &args);
     if args.is_empty()
         || chk.ctx.transparency() != T::Reducible

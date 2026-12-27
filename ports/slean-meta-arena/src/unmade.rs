@@ -192,24 +192,56 @@ impl Machine {
     }
 }
 
-/// Whether `f` applied to `args` becomes a wide application of a recursor or an auxiliary definition, which [`reduce`] is for:
-/// under `beta` and `iota`.
-pub fn wide_cases<C: ReduceCtx>(chk: &Checker<'_, C>, f: ExprId, args: &[ExprId]) -> bool {
-    let (mut e, mut left) = (f, args.len());
-    while left > 0
-        && let ExprView::Lam(_, _, b, _) = chk.st.expr_view(e)
-    {
-        (e, left) = (b, left - 1);
+/// What the `fun`s of a term have below them: `head`, a constant, applied to `args` arguments. It's worked out once for a term that's
+/// applied again and again, a definition's value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Below {
+    /// How many `fun`s, one below the other.
+    pub funs: usize,
+    args: usize,
+    head: NameId,
+}
+
+impl Below {
+    /// `None`: below the `fun`s of `f` is no constant's application.
+    pub fn of(st: &Local<'_>, mut f: ExprId) -> Option<Below> {
+        let mut funs = 0;
+        while let ExprView::Lam(_, _, b, _) = st.expr_view(f) {
+            (f, funs) = (b, funs + 1);
+        }
+        let (f, args) = st.app_head_and_num_args(f);
+        let ExprView::Const(head, _) = st.expr_view(f) else {
+            return None;
+        };
+        Some(Below { funs, args, head })
     }
-    let mut wide = left;
-    while let ExprView::App(g, _) = chk.st.expr_view(e) {
-        (e, wide) = (g, wide + 1);
+
+    /// Whether the term applied to `n` arguments becomes a wide application ([`is_wide`]).
+    pub fn is_wide<C: ReduceCtx>(self, chk: &Checker<'_, C>, n: usize) -> bool {
+        n >= self.funs
+            && n - self.funs + self.args >= WIDE
+            && reduces(chk)
+            && C::takes_cases(chk, self.head)
     }
-    wide >= WIDE
-        && chk.ctx.beta()
-        && chk.ctx.iota()
-        && matches!(chk.st.expr_view(e), ExprView::Const(c, _) if C::takes_cases(chk, c))
-        && (args.iter().chain([&f])).all(|&a| chk.st.expr(a).loose_bvar_range() == 0)
+}
+
+fn reduces<C: ReduceCtx>(chk: &Checker<'_, C>) -> bool {
+    chk.ctx.beta() && chk.ctx.iota()
+}
+
+/// Whether `f`, no `fun`, applied to `n` arguments is a wide application of a recursor or an auxiliary definition, which [`reduce`] is
+/// for: under `beta` and `iota`.
+pub(crate) fn is_wide<C: ReduceCtx>(chk: &Checker<'_, C>, f: ExprId, n: usize) -> bool {
+    let (head, more) = chk.st.app_head_and_num_args(f);
+    n + more >= WIDE
+        && reduces(chk)
+        && matches!(chk.st.expr_view(head), ExprView::Const(c, _) if C::takes_cases(chk, c))
+}
+
+/// Whether `f` and `args` are terms of `Meta`'s, which have no loose variable.
+pub(crate) fn no_loose<C: ReduceCtx>(chk: &Checker<'_, C>, f: ExprId, args: &[ExprId]) -> bool {
+    let closed = |&a: &ExprId| chk.st.expr(a).is_closed();
+    closed(&f) && args.iter().all(closed)
 }
 
 /// Whether `f` applied to `args`, `f`'s `fun`s instantiated, has no free variable and no metavariable: what a `fun` drops doesn't
@@ -229,8 +261,8 @@ pub(crate) fn closed<C: ReduceCtx>(chk: &Checker<'_, C>, f: ExprId, args: &[Expr
     !open(body) && !(args.iter().enumerate()).any(|(i, &a)| open(a) && used(i))
 }
 
-/// `f`, with `levels` in the places of its universe parameters `params`, applied to `args`, as `whnfCore` reduces it where
-/// [`wide_cases`] says so, as long as it's wide. `None`: no step was done.
+/// `f`, with `levels` in the places of its universe parameters `params`, applied to `args`, a wide application ([`is_wide`]) or one
+/// that becomes it, as `whnfCore` reduces it as long as it's wide. `None`: no step was done.
 ///
 /// (`whnfCore` is called twice for a term, for the application and for its head. For the first one the caller has counted that.)
 pub(crate) fn reduce<C: ReduceCtx>(
@@ -291,18 +323,12 @@ pub(crate) fn reduce<C: ReduceCtx>(
                         let value = m.at_levels(value, params, ls);
                         m.take(&chk.st, value)
                     }
-                    Head::Rule {
-                        rhs,
-                        params,
-                        before,
-                        fields,
-                        major,
-                    } => {
-                        let first = m.stack.split_off(n - before);
-                        m.stack.truncate(n - major - 1);
-                        m.push_closed(&fields);
+                    Head::Rule(r, params) => {
+                        let first = m.stack.split_off(n - r.before);
+                        m.stack.truncate(n - r.major - 1);
+                        m.push_closed(&r.fields);
                         m.stack.extend(first);
-                        m.at_levels(rhs, params, ls)
+                        m.at_levels(r.rhs, params, ls)
                     }
                 };
                 at = m.at(head);

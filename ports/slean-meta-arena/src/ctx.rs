@@ -43,20 +43,21 @@ pub enum Head {
     Stuck,
     /// It's an auxiliary definition, with this value, these its universe parameters.
     Unfolds(ExprId, Vec<slean_term::NameId>),
-    /// It's a recursor: the rule `rhs`, applied to the first `before` arguments, to `fields`, and to those behind the major
-    /// premise, the argument `major`.
-    Rule {
-        /// The rule's right side.
-        rhs: ExprId,
-        /// The recursor's universe parameters, which `rhs` names.
-        params: Vec<slean_term::NameId>,
-        /// How many parameters, motives and minor premises there are.
-        before: usize,
-        /// The constructor's fields.
-        fields: Vec<ExprId>,
-        /// The major premise's place.
-        major: usize,
-    },
+    /// It's a recursor: the rule for its major premise, and the recursor's universe parameters, which the rule names.
+    Rule(Rule, Vec<slean_term::NameId>),
+}
+
+/// What an application of a recursor becomes: `rhs`, applied to the first `before` arguments, to `fields`, and to those behind the
+/// major premise, the argument `major`.
+pub struct Rule {
+    /// The rule's right side.
+    pub rhs: ExprId,
+    /// How many parameters, motives and minor premises there are.
+    pub before: usize,
+    /// The constructor's fields.
+    pub fields: Vec<ExprId>,
+    /// The major premise's place.
+    pub major: usize,
 }
 
 /// What a reduction has spent where it asks whether it may go on ([`ReduceCtx::check_whnf`]).

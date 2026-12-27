@@ -203,6 +203,8 @@ pub struct Checker<'a, C> {
     /// its term alone (spec 027 FR22), but for `whnf` of a term without free variables, which Meta
     /// keeps too (`useWHNFCache`).
     pub(crate) mvar_reads: u64,
+    /// Moves whenever `whnf` is asked for more than `whnfEasyCases` answers.
+    pub(crate) reductions: u64,
     /// What is known of reductions, types and functions' arguments.
     pub(crate) facts: Box<Facts>,
     pub(crate) unfold_cache: FxHashMap<u32, ExprId>,
@@ -347,6 +349,7 @@ impl<'a, C: ReduceCtx> Checker<'a, C> {
             counts: None,
             zeta_track,
             mvar_reads: 0,
+            reductions: 0,
             facts: overlay.facts.take().unwrap_or_default(),
             unfold_cache: FxHashMap::default(),
             loaded: FxHashMap::default(),
@@ -1017,20 +1020,22 @@ impl<'a, C: ReduceCtx> Checker<'a, C> {
             ExprView::App(..) => {
                 // The arguments are collected only when the head reduces: the iota and context
                 // reductions read them from `e` themselves, and most heads are left as they are.
-                let f0 = self.st.app_head(e);
+                let (f0, n) = self.st.app_head_and_num_args(e);
                 let f = self.whnf_core(f0)?;
                 if self.kind(f) == ExprKind::Lam
                     && (self.ctx.beta() || self.kind(f0) != ExprKind::Lam)
                 {
                     let args = self.spine(e).1;
-                    if let Some(r) = self.wide_steps(f, Default::default(), &args)? {
-                        return Ok((r, true));
-                    }
                     let mut m = 1;
                     let mut body = self.st.expr(f).binder_body();
                     while self.kind(body) == ExprKind::Lam && m < args.len() {
                         body = self.st.expr(body).binder_body();
                         m += 1;
+                    }
+                    if unmade::is_wide(self, body, n - m)
+                        && let Some(r) = self.wide_steps(f, Default::default(), &args)?
+                    {
+                        return Ok((r, true));
                     }
                     let inst = instantiate_rev(&mut self.st, body, &args[..m]);
                     let r = self.st.mk_apps(inst, &args[m..]);
@@ -1048,7 +1053,8 @@ impl<'a, C: ReduceCtx> Checker<'a, C> {
                 } else if f == f0 {
                     if !self.ctx.iota() {
                         Ok((e, false))
-                    } else if self.st.app_num_args(e) >= unmade::WIDE
+                    } else if n >= unmade::WIDE
+                        && unmade::is_wide(self, f, n)
                         && let args = self.spine(e).1
                         && let Some(r) = self.wide_steps(f, Default::default(), &args)?
                     {
@@ -1083,15 +1089,15 @@ impl<'a, C: ReduceCtx> Checker<'a, C> {
         }
     }
 
-    /// [`Checker::whnf_core`] of `f`, a `fun` or a constant, at `levels`, applied to `args`, by [`unmade`]'s steps. `None`: they
-    /// aren't for this.
+    /// [`Checker::whnf_core`] of `f`, a `fun` or a constant, at `levels`, applied to `args`, by [`unmade`]'s steps, where that's a wide
+    /// application, or becomes one ([`unmade::is_wide`], [`unmade::Below::is_wide`]). `None`: they aren't for this.
     fn wide_steps(
         &mut self,
         f: ExprId,
         levels: (Vec<NameId>, Vec<LevelId>),
         args: &[ExprId],
     ) -> R<Option<ExprId>> {
-        if !unmade::wide_cases(self, f, args) {
+        if !unmade::no_loose(self, f, args) {
             return Ok(None);
         }
         Ok(match unmade::reduce(self, f, levels, args)? {
@@ -1101,20 +1107,14 @@ impl<'a, C: ReduceCtx> Checker<'a, C> {
         })
     }
 
-    /// [`Checker::whnf`] of `f` at `levels` applied to `args`, a term with a free variable, so that `Meta`'s cache has no place for it.
-    /// A wide one with a metavariable, which hardly anybody asks for again, isn't made.
-    pub fn whnf_applied(
+    /// [`Checker::whnf`] of `f` at `levels` applied to `args`, which becomes a wide application ([`unmade::Below::is_wide`]): it isn't
+    /// made. It has a metavariable, so hardly anybody asks for it again, and a free variable, so `Meta`'s cache has no place for it.
+    pub(crate) fn whnf_applied(
         &mut self,
         f: ExprId,
         levels: (Vec<NameId>, Vec<LevelId>),
         args: &[ExprId],
     ) -> R<ExprId> {
-        let has_mvar = |&a: &ExprId| self.st.expr(a).has_expr_mvar();
-        if !args.iter().any(has_mvar) || !unmade::wide_cases(self, f, args) {
-            let f = self.instantiate_level_params(f, &levels.0, &levels.1);
-            let e = self.st.mk_apps(f, args);
-            return self.whnf(e);
-        }
         let depth = self.rec_depth;
         self.inc_rec_depth()?;
         self.ctx
@@ -1150,6 +1150,7 @@ impl<'a, C: ReduceCtx> Checker<'a, C> {
             Easy::Done(e) => return Ok(e),
             Easy::Hard(e) => e,
         };
+        self.reductions += 1;
         self.ctx.called(crate::beats::WHNF);
         let diag = self.shows_steps();
         let closed = self.metas_cache_takes(e);
@@ -1407,7 +1408,7 @@ impl<'a, C: ReduceCtx> Checker<'a, C> {
             return Ok(None);
         };
         let value = self.head_value(c, us)?;
-        Ok(value.map(|(value, ps)| self.value_at_levels(f0, value, &ps)))
+        Ok(value.map(|(value, d)| self.value_at_levels(f0, value, &d.cval().level_params)))
     }
 
     /// `value`, the value of the constant that `f` is, at `f`'s levels, `ps` its universe parameters.
@@ -1427,8 +1428,8 @@ impl<'a, C: ReduceCtx> Checker<'a, C> {
         r
     }
 
-    /// The value of the definition `c`, and its universe parameters, where there's one and `us` are as many levels.
-    pub fn head_value(&mut self, c: NameId, us: LevelsId) -> R<Option<(ExprId, Vec<NameId>)>> {
+    /// The value of the definition `c`, and the definition, where there's one with as many universe parameters as `us` are.
+    pub fn head_value(&mut self, c: NameId, us: LevelsId) -> R<Option<(ExprId, CRef<'a>)>> {
         self.ensure(c)?;
         let Some(d) = self.find_const(c) else {
             return Ok(None);
@@ -1436,11 +1437,11 @@ impl<'a, C: ReduceCtx> Checker<'a, C> {
         let ConstantInfo::Defn(v) = &*d else {
             return Ok(None);
         };
-        let ps = &d.cval().level_params;
-        if self.st.levels(us).len() != ps.len() {
+        if self.st.levels(us).len() != d.cval().level_params.len() {
             return Ok(None);
         }
-        Ok(Some((self.def_value(d.name(), v.value)?, ps.clone())))
+        let value = self.def_value(d.name(), v.value)?;
+        Ok(Some((value, d)))
     }
 
     /// The constant `n`, loaded when the environment has it and the checker has not decoded it
