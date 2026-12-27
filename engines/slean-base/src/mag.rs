@@ -74,7 +74,6 @@ pub fn add_mag(a: &[u64], b: &[u64]) -> Vec<u64> {
 }
 
 /// [`add_mag`] into `out` (at least `max(a, b) + 1` limbs): the result's length.
-#[inline]
 pub fn add_mag_into(a: &[u64], b: &[u64], out: &mut [u64]) -> usize {
     let (a, b) = if a.len() >= b.len() { (a, b) } else { (b, a) };
     let n = a.len();
@@ -92,7 +91,6 @@ pub fn sub_mag(a: &[u64], b: &[u64]) -> Vec<u64> {
 
 /// [`sub_mag`] into `out` (at least `a.len()` limbs), `a >= b`: the result's length, without
 /// leading zeros.
-#[inline]
 pub fn sub_mag_into(a: &[u64], b: &[u64], out: &mut [u64]) -> usize {
     let out = &mut out[..a.len()];
     difference(out, a, b);
@@ -110,50 +108,39 @@ pub fn try_sub_mag_into(a: &[u64], b: &[u64], out: &mut [u64]) -> Option<usize> 
     (!less).then(|| norm(out).len())
 }
 
+/// So many limbs a turn of the loops below takes: what goes from one limb to the next stays in the processor's flag within a turn, and has to be
+/// kept for the next one. (What a number has beside whole turns goes by itself first, and up to three turns of four.)
+const TURN: usize = 16;
+
 /// `r[i] = step(a[i], b[i], what came from below)` for slices of one length, from the lowest limb up: what goes above the last one. `step` is
 /// `u64::carrying_add` or `u64::borrowing_sub`.
-///
-/// What goes from one limb to the next stays in the processor's flag within a [`block`], and has to be kept for the next one. So what a number has beside
-/// whole blocks of 16 limbs is one, too, whatever its length, and the others go by two.
 #[inline(always)]
 fn row(r: &mut [u64], a: &[u64], b: &[u64], step: impl Fn(u64, u64, bool) -> (u64, bool)) -> bool {
-    let (a, b) = (&a[..r.len()], &b[..r.len()]);
-    let k = r.len() % 16;
+    let k = r.len() % TURN;
     let ((r_low, r), (a_low, a), (b_low, b)) = (r.split_at_mut(k), a.split_at(k), b.split_at(k));
-    macro_rules! low {
-        ($($n:literal)*) => {
-            match k {
-                $($n => block::<$n>(r_low, a_low, b_low, false, &step),)*
-                _ => false,
-            }
-        };
-    }
-    let mut above = low!(1 2 3 4 5 6 7 8 9 10 11 12 13 14 15);
-    let k = r.len() % 32;
-    let ((r_low, r), (a_low, a), (b_low, b)) = (r.split_at_mut(k), a.split_at(k), b.split_at(k));
-    if k > 0 {
-        above = block::<16>(r_low, a_low, b_low, above, &step);
-    }
-    let pairs = r.as_chunks_mut::<32>().0.iter_mut();
-    for ((r, a), b) in pairs.zip(a.as_chunks::<32>().0).zip(b.as_chunks::<32>().0) {
-        above = block::<16>(r, a, b, above, &step);
-        above = block::<16>(&mut r[16..], &a[16..], &b[16..], above, &step);
-    }
-    above
+    let above = turns::<4>(r_low, a_low, b_low, false, &step);
+    turns::<TURN>(r, a, b, above, &step)
 }
 
-/// [`row`] of the first `N` limbs, for what comes from below them.
+/// [`row`], in turns of `N` limbs, for what comes from below them.
 #[inline(always)]
-fn block<const N: usize>(
+fn turns<const N: usize>(
     r: &mut [u64],
     a: &[u64],
     b: &[u64],
     mut above: bool,
     step: &impl Fn(u64, u64, bool) -> (u64, bool),
 ) -> bool {
-    let (r, a, b) = (&mut r[..N], &a[..N], &b[..N]);
-    for i in 0..N {
-        (r[i], above) = step(a[i], b[i], above);
+    let k = r.len() % N;
+    let ((r_low, r), (a_low, a), (b_low, b)) = (r.split_at_mut(k), a.split_at(k), b.split_at(k));
+    for ((r, &a), &b) in r_low.iter_mut().zip(a_low).zip(b_low) {
+        (*r, above) = step(a, b, above);
+    }
+    let turns = r.as_chunks_mut::<N>().0.iter_mut();
+    for ((r, a), b) in turns.zip(a.as_chunks::<N>().0).zip(b.as_chunks::<N>().0) {
+        for i in 0..N {
+            (r[i], above) = step(a[i], b[i], above);
+        }
     }
     above
 }
@@ -161,46 +148,30 @@ fn block<const N: usize>(
 /// [`row`] for an `r` that is `a` itself.
 #[inline(always)]
 fn row_to(r: &mut [u64], b: &[u64], step: impl Fn(u64, u64, bool) -> (u64, bool)) -> bool {
-    let b = &b[..r.len()];
-    let k = r.len() % 16;
+    let k = r.len() % TURN;
     let ((r_low, r), (b_low, b)) = (r.split_at_mut(k), b.split_at(k));
-    macro_rules! low {
-        ($($n:literal)*) => {
-            match k {
-                $($n => block_to::<$n>(r_low, b_low, false, &step),)*
-                _ => false,
-            }
-        };
-    }
-    let mut above = low!(1 2 3 4 5 6 7 8 9 10 11 12 13 14 15);
-    let k = r.len() % 32;
-    let ((r_low, r), (b_low, b)) = (r.split_at_mut(k), b.split_at(k));
-    if k > 0 {
-        above = block_to::<16>(r_low, b_low, above, &step);
-    }
-    for (r, b) in r
-        .as_chunks_mut::<32>()
-        .0
-        .iter_mut()
-        .zip(b.as_chunks::<32>().0)
-    {
-        above = block_to::<16>(r, b, above, &step);
-        above = block_to::<16>(&mut r[16..], &b[16..], above, &step);
-    }
-    above
+    let above = turns_to::<4>(r_low, b_low, false, &step);
+    turns_to::<TURN>(r, b, above, &step)
 }
 
-/// [`block`] for an `r` that is `a` itself.
+/// [`turns`] for an `r` that is `a` itself.
 #[inline(always)]
-fn block_to<const N: usize>(
+fn turns_to<const N: usize>(
     r: &mut [u64],
     b: &[u64],
     mut above: bool,
     step: &impl Fn(u64, u64, bool) -> (u64, bool),
 ) -> bool {
-    let (r, b) = (&mut r[..N], &b[..N]);
-    for i in 0..N {
-        (r[i], above) = step(r[i], b[i], above);
+    let k = r.len() % N;
+    let ((r_low, r), (b_low, b)) = (r.split_at_mut(k), b.split_at(k));
+    for (r, &b) in r_low.iter_mut().zip(b_low) {
+        (*r, above) = step(*r, b, above);
+    }
+    let turns = r.as_chunks_mut::<N>().0.iter_mut();
+    for (r, b) in turns.zip(b.as_chunks::<N>().0) {
+        for i in 0..N {
+            (r[i], above) = step(r[i], b[i], above);
+        }
     }
     above
 }
@@ -237,45 +208,12 @@ fn row_up_to(r: &mut [u64], mut above: bool, step: impl Fn(u64, u64) -> (u64, bo
     above
 }
 
-/// `r = a + b` for three of one length: the carry out of it.
-#[inline(never)]
-fn sum_row(r: &mut [u64], a: &[u64], b: &[u64]) -> bool {
-    row(r, a, b, u64::carrying_add)
-}
-
-/// `r = a - b` for three of one length: the borrow out of it.
-#[inline(never)]
-fn difference_row(r: &mut [u64], a: &[u64], b: &[u64]) -> bool {
-    row(r, a, b, u64::borrowing_sub)
-}
-
-/// `r += a` for two of one length: the carry out of it.
-#[inline(never)]
-fn add_row_to(r: &mut [u64], a: &[u64]) -> bool {
-    row_to(r, a, u64::carrying_add)
-}
-
-/// `r -= a` for two of one length: the borrow out of it.
-#[inline(never)]
-fn sub_row_from(r: &mut [u64], a: &[u64]) -> bool {
-    row_to(r, a, u64::borrowing_sub)
-}
-
 /// `r = a + b` of the length of `r`, that of `a`, for a `b` no longer: the carry out of it.
 #[inline(always)]
 fn sum(r: &mut [u64], a: &[u64], b: &[u64]) -> bool {
-    if a.len() == b.len() {
-        return sum_row(r, a, b);
-    }
-    sum_with_short(r, a, b)
-}
-
-/// [`sum`] for a `b` that's shorter.
-#[inline(never)]
-fn sum_with_short(r: &mut [u64], a: &[u64], b: &[u64]) -> bool {
     let (r, r_high) = r.split_at_mut(b.len());
     let (a, a_high) = a.split_at(b.len());
-    let carry = sum_row(r, a, b);
+    let carry = row(r, a, b, u64::carrying_add);
     row_up(r_high, a_high, carry, u64::overflowing_add)
 }
 
@@ -283,15 +221,7 @@ fn sum_with_short(r: &mut [u64], a: &[u64], b: &[u64]) -> bool {
 #[inline(always)]
 fn add_to(r: &mut [u64], a: &[u64]) -> bool {
     let (r, high) = r.split_at_mut(a.len());
-    let carry = add_row_to(r, a);
-    row_up_to(high, carry, u64::overflowing_add)
-}
-
-/// [`add_to`] for an `a` whose length the compiler knows: without a call.
-#[inline(always)]
-fn add_few_to<const N: usize>(r: &mut [u64], a: &[u64; N]) -> bool {
-    let (r, high) = r.split_at_mut(N);
-    let carry = block_to::<N>(r, a, false, &u64::carrying_add);
+    let carry = row_to(r, a, u64::carrying_add);
     row_up_to(high, carry, u64::overflowing_add)
 }
 
@@ -299,25 +229,16 @@ fn add_few_to<const N: usize>(r: &mut [u64], a: &[u64; N]) -> bool {
 #[inline(always)]
 fn sub_from(r: &mut [u64], a: &[u64]) -> bool {
     let (r, high) = r.split_at_mut(a.len());
-    let borrow = sub_row_from(r, a);
+    let borrow = row_to(r, a, u64::borrowing_sub);
     row_up_to(high, borrow, u64::overflowing_sub)
 }
 
 /// `r = a - b` of the length of `r`, that of `a`, for a `b` no longer: the borrow out of it.
 #[inline(always)]
 fn difference(r: &mut [u64], a: &[u64], b: &[u64]) -> bool {
-    if a.len() == b.len() {
-        return difference_row(r, a, b);
-    }
-    difference_with_short(r, a, b)
-}
-
-/// [`difference`] for a `b` that's shorter.
-#[inline(never)]
-fn difference_with_short(r: &mut [u64], a: &[u64], b: &[u64]) -> bool {
     let (r, r_high) = r.split_at_mut(b.len());
     let (a, a_high) = a.split_at(b.len());
-    let borrow = difference_row(r, a, b);
+    let borrow = row(r, a, b, u64::borrowing_sub);
     row_up(r_high, a_high, borrow, u64::overflowing_sub)
 }
 

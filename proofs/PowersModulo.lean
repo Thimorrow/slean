@@ -28,9 +28,8 @@ What chooses among the ways (the length `LONG`, `width`, the lengths that the co
 | here | in the code | as read |
 |---|---|---|
 | `products`, `carries`, `limb`, `addMul` | `engines/slean-base/src/mag/mul.rs` `add_mul` | `e26cccd6` |
-| `lowest`, `clear` | `engines/slean-base/src/mag/pow_mod.rs` `Odd::clear` | `1b4ce1f9` |
-| `addMul` | `engines/slean-base/src/mag/pow_mod.rs` `add_mul_any` | `9e13fd93` |
-| `clears`, `reduce` | `engines/slean-base/src/mag/pow_mod.rs` `Odd::reduce` | `e9f54f1b` |
+| `lowest`, `clear` | `engines/slean-base/src/mag/pow_mod.rs` `Odd::clear` | `7bd47a86` |
+| `clears`, `reduce` | `engines/slean-base/src/mag/pow_mod.rs` `Odd::reduce` | `7ad85ee4` |
 | `plain` | `engines/slean-base/src/mag/pow_mod.rs` `Twos::reduce` | `57b13230` |
 | `plain` | `engines/slean-base/src/mag/pow_mod.rs` `Long::reduce` | `ce068894` |
 | `plain`: `b % m` | `engines/slean-base/src/mag/pow_mod.rs` `rest` | `f1543e02` |

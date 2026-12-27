@@ -13,8 +13,8 @@
 use super::div::from_below;
 use super::mul::{add_mul, of_one_length, product_into};
 use super::{
-    add_mag, bit, bit_length, block, block_to, cmp_mag, div_2by1, divrem_mag, mul_mag, norm,
-    reciprocal, rem_limb, shr_mag, sub_from, sub_row_from, sum_row, trim,
+    add_mag, bit, bit_length, cmp_mag, div_2by1, divrem_mag, mul_mag, norm, reciprocal, rem_limb,
+    shr_mag, sub_from, sum, trim,
 };
 use core::cmp::Ordering::Less;
 
@@ -135,18 +135,9 @@ impl<const N: usize> Odd<'_, N> {
         for j in 0..W {
             add_mul(&mut q[j..], &self.inverse[..W - j], &[t[j]]);
         }
-        let above = match (N, W) {
-            (0, 4) => add_mul_any(t, self.m, &q),
-            _ => add_mul(t, self.m(), &q),
-        };
+        let above = add_mul(t, self.m(), &q);
         t[..W].copy_from_slice(&above);
     }
-}
-
-/// [`add_mul`] by itself: among all that [`power`] has, the processor's registers don't do for its loop.
-#[inline(never)]
-fn add_mul_any<const W: usize>(r: &mut [u64], a: &[u64], x: &[u64; W]) -> [u64; W] {
-    add_mul(r, a, x)
 }
 
 impl<const N: usize> Modulo for Odd<'_, N> {
@@ -154,7 +145,7 @@ impl<const N: usize> Modulo for Odd<'_, N> {
     #[inline(always)]
     fn reduce(&self, r: &mut [u64], t: &mut [u64]) {
         let n = self.m().len();
-        let (r, t) = (&mut r[..n], &mut t[..2 * n]);
+        let t = &mut t[..2 * n];
         let mut i = 0;
         while i + 4 <= n {
             self.clear::<4>(t, i);
@@ -168,15 +159,8 @@ impl<const N: usize> Modulo for Odd<'_, N> {
         }
         let (above, t) = t.split_at(n);
         // (both together are below `β^n + m`)
-        let carry = match N {
-            0 => sum_row(r, t, above),
-            _ => block::<N>(r, t, above, false, &u64::carrying_add),
-        };
-        if carry {
-            match N {
-                0 => sub_row_from(r, self.m),
-                _ => block_to::<N>(r, self.m, false, &u64::borrowing_sub),
-            };
+        if sum(r, t, above) {
+            sub_from(r, self.m());
         }
     }
 }

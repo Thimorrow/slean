@@ -4,35 +4,28 @@ import BigNumbers.Limbs
 # Sums and differences
 
 Limb by limb and carry by carry, as `mag.rs` has them. A function that writes into one of its operands (`row_to`) computes what the one beside it
-does (`row`), so that both have one model here. `row` takes the limbs in blocks of 16, first what's beside these: `rowAsWritten_eq` says that this is the
-loop over all of them.
+does (`row`), so that both have one model here. `row` takes the limbs in turns of 4 and of 16, and what's left by these one at a time:
+`rowAsWritten_eq` says that this is the loop over all of them.
 
 | here | in the code | as read |
 |---|---|---|
 | `norm` | `engines/slean-base/src/mag.rs` `norm` | `a6cf467e` |
 | `norm` | `engines/slean-base/src/mag.rs` `trim` | `4e81c00d` |
 | what `f` says are the limbs | `engines/slean-base/src/mag.rs` `made` | `33c53e66` |
-| `row`, `rowAsWritten` | `engines/slean-base/src/mag.rs` `row` | `999be418` |
-| `row`, `rowAsWritten` | `engines/slean-base/src/mag.rs` `row_to` | `49d1b3ee` |
-| `row` of `N` limbs | `engines/slean-base/src/mag.rs` `block` | `67522824` |
-| `row` of `N` limbs | `engines/slean-base/src/mag.rs` `block_to` | `e848a838` |
-| `row (carryingAdd β)` | `engines/slean-base/src/mag.rs` `sum_row` | `a621ac2a` |
-| `row (carryingAdd β)` | `engines/slean-base/src/mag.rs` `add_row_to` | `fe777916` |
-| `row (borrowingSub β)` | `engines/slean-base/src/mag.rs` `difference_row` | `524d15b7` |
-| `row (borrowingSub β)` | `engines/slean-base/src/mag.rs` `sub_row_from` | `2bfa47bf` |
+| `row`, `rowAsWritten` | `engines/slean-base/src/mag.rs` `row` | `48421ca8` |
+| `row`, `rowAsWritten` | `engines/slean-base/src/mag.rs` `row_to` | `dcb2ea7e` |
+| `rowInTurns` | `engines/slean-base/src/mag.rs` `turns` | `5a048d8a` |
+| `rowInTurns` | `engines/slean-base/src/mag.rs` `turns_to` | `db60c721` |
 | `rowUp` | `engines/slean-base/src/mag.rs` `row_up` | `690663da` |
 | `rowUp` | `engines/slean-base/src/mag.rs` `row_up_to` | `ffb28698` |
-| `sum`, `sum_of_one_length` | `engines/slean-base/src/mag.rs` `sum` | `940acc69` |
-| `sum` | `engines/slean-base/src/mag.rs` `sum_with_short` | `1782271f` |
-| `sum` | `engines/slean-base/src/mag.rs` `add_to` | `f71261b8` |
-| `sum` | `engines/slean-base/src/mag.rs` `add_few_to` | `9aaade03` |
-| `difference`, `difference_of_one_length` | `engines/slean-base/src/mag.rs` `difference` | `84c05fa2` |
-| `difference` | `engines/slean-base/src/mag.rs` `difference_with_short` | `ab62376b` |
-| `difference` | `engines/slean-base/src/mag.rs` `sub_from` | `e16a58a3` |
+| `sum` | `engines/slean-base/src/mag.rs` `sum` | `c4c73974` |
+| `sum` | `engines/slean-base/src/mag.rs` `add_to` | `d1fba2d2` |
+| `difference` | `engines/slean-base/src/mag.rs` `difference` | `dc5c4131` |
+| `difference` | `engines/slean-base/src/mag.rs` `sub_from` | `afa64c0f` |
 | `negate` | `engines/slean-base/src/mag.rs` `negate` | `6088a11a` |
-| `addMag` | `engines/slean-base/src/mag.rs` `add_mag_into` | `83b2bba6` |
+| `addMag` | `engines/slean-base/src/mag.rs` `add_mag_into` | `ee2c6dd7` |
 | `addMag` | `engines/slean-base/src/mag.rs` `add_mag` | `1721b3cf` |
-| `subMag` | `engines/slean-base/src/mag.rs` `sub_mag_into` | `0fb82787` |
+| `subMag` | `engines/slean-base/src/mag.rs` `sub_mag_into` | `858e6fc3` |
 | `trySubMag` | `engines/slean-base/src/mag.rs` `try_sub_mag_into` | `bbdefdbc` |
 | `subMag` | `engines/slean-base/src/mag.rs` `sub_mag` | `6b8cca54` |
 | `subTo` | `engines/slean-base/src/mag.rs` `sub_to` | `564891e0` |
@@ -66,23 +59,26 @@ theorem row_append (step : Nat → Nat → Bool → Nat × Bool) (c : Bool) (xs 
     | nil => simp at h
     | cons y ys => simp only [List.cons_append, row, ih _ ys (by simpa using h)]
 
-/-- So many blocks of `t` limbs, one after the other. -/
-def rowBlocks (step : Nat → Nat → Bool → Nat × Bool) (t : Nat) : (n : Nat) → Bool → List Nat → List Nat → List Nat × Bool
+/-- `turns`: so many limbs one at a time that whole turns of `t` are left, and then `t` at a time. -/
+def turnsOf (step : Nat → Nat → Bool → Nat × Bool) (t : Nat) : (n : Nat) → Bool → List Nat → List Nat → List Nat × Bool
   | 0, c, _, _ => ([], c)
   | n + 1, c, xs, ys =>
     let s := row step c (xs.take t) (ys.take t)
-    let rest := rowBlocks step t n s.2 (xs.drop t) (ys.drop t)
+    let rest := turnsOf step t n s.2 (xs.drop t) (ys.drop t)
     (s.1 ++ rest.1, rest.2)
 
-/-- `row` as it's written: a block of what's beside whole blocks of 16, one of 16 where their number is odd, and the others by two. -/
+def rowInTurns (step : Nat → Nat → Bool → Nat × Bool) (t : Nat) (c : Bool) (xs ys : List Nat) : List Nat × Bool :=
+  let k := xs.length % t
+  let s := row step c (xs.take k) (ys.take k)
+  let rest := turnsOf step t (xs.length / t) s.2 (xs.drop k) (ys.drop k)
+  (s.1 ++ rest.1, rest.2)
+
+/-- `row` as it's written: what's left by turns of 16, in turns of 4, and then these. -/
 def rowAsWritten (step : Nat → Nat → Bool → Nat × Bool) (c : Bool) (xs ys : List Nat) : List Nat × Bool :=
   let k := xs.length % 16
-  let low := row step c (xs.take k) (ys.take k)
-  let (xs, ys) := (xs.drop k, ys.drop k)
-  let k := xs.length % 32
-  let one := row step low.2 (xs.take k) (ys.take k)
-  let pairs := rowBlocks step 16 (2 * (xs.length / 32)) one.2 (xs.drop k) (ys.drop k)
-  (low.1 ++ (one.1 ++ pairs.1), pairs.2)
+  let s := rowInTurns step 4 c (xs.take k) (ys.take k)
+  let rest := rowInTurns step 16 s.2 (xs.drop k) (ys.drop k)
+  (s.1 ++ rest.1, rest.2)
 
 theorem row_cut (step : Nat → Nat → Bool → Nat × Bool) (k : Nat) (c : Bool) (xs ys : List Nat) (h : xs.length = ys.length) :
     row step c xs ys = ((row step c (xs.take k) (ys.take k)).1 ++ (row step (row step c (xs.take k) (ys.take k)).2 (xs.drop k) (ys.drop k)).1,
@@ -90,28 +86,31 @@ theorem row_cut (step : Nat → Nat → Bool → Nat × Bool) (k : Nat) (c : Boo
   have := row_append step c (xs.take k) (ys.take k) (xs.drop k) (ys.drop k) (by simp [h])
   rwa [List.take_append_drop, List.take_append_drop] at this
 
-theorem rowBlocks_eq (step : Nat → Nat → Bool → Nat × Bool) (t n : Nat) (c : Bool) (xs ys : List Nat) (h : xs.length = ys.length) (whole : xs.length = t * n) :
-    rowBlocks step t n c xs ys = row step c xs ys := by
+theorem turnsOf_eq (step : Nat → Nat → Bool → Nat × Bool) (t n : Nat) (c : Bool) (xs ys : List Nat) (h : xs.length = ys.length) (whole : xs.length = t * n) :
+    turnsOf step t n c xs ys = row step c xs ys := by
   induction n generalizing c xs ys with
   | zero =>
     have : xs = [] := List.length_eq_zero_iff.1 (by simpa using whole)
     subst this
     rfl
   | succ n ih =>
-    simp only [rowBlocks]
+    simp only [turnsOf]
     rw [ih _ _ _ (by simp [h]) (by rw [List.length_drop, whole, Nat.mul_succ]; omega)]
     exact (row_cut step t c xs ys h).symm
+
+theorem rowInTurns_eq (step : Nat → Nat → Bool → Nat × Bool) (t : Nat) (c : Bool) (xs ys : List Nat) (h : xs.length = ys.length) :
+    rowInTurns step t c xs ys = row step c xs ys := by
+  have := Nat.div_add_mod xs.length t
+  simp only [rowInTurns]
+  rw [turnsOf_eq _ _ _ _ _ _ (by simp [h]) (by rw [List.length_drop]; omega)]
+  exact (row_cut step _ c xs ys h).symm
 
 /-- **The loop as it's written is the loop over all limbs.** -/
 theorem rowAsWritten_eq (step : Nat → Nat → Bool → Nat × Bool) (c : Bool) (xs ys : List Nat) (h : xs.length = ys.length) :
     rowAsWritten step c xs ys = row step c xs ys := by
   simp only [rowAsWritten]
-  rw [row_cut step (xs.length % 16) c xs ys h]
-  generalize row step c (xs.take (xs.length % 16)) (ys.take (xs.length % 16)) = low
-  have h' : (xs.drop (xs.length % 16)).length = (ys.drop (xs.length % 16)).length := by simp [h]
-  generalize xs.drop (xs.length % 16) = xs at *
-  generalize ys.drop _ = ys at *
-  rw [row_cut step (xs.length % 32) low.2 xs ys h', rowBlocks_eq _ _ _ _ _ _ (by simp [h']) (by rw [List.length_drop]; omega)]
+  rw [rowInTurns_eq _ _ _ _ _ (by simp [h]), rowInTurns_eq _ _ _ _ _ (by simp [h])]
+  exact (row_cut step _ c xs ys h).symm
 
 /-- `row_up`: `step` with 1 for as long as something goes above, and the limbs past that as they are. -/
 def rowUp (step : Nat → Nat → Bool → Nat × Bool) : Bool → List Nat → List Nat × Bool
@@ -132,13 +131,6 @@ def difference (β : Nat) (a b : List Nat) : List Nat × Bool :=
   let low := row (borrowingSub β) false (a.take b.length) b
   let high := rowUp (borrowingSub β) low.2 (a.drop b.length)
   (low.1 ++ high.1, high.2)
-
-/-- For two numbers of one length that's the loop alone. -/
-theorem sum_of_one_length {β : Nat} {a b : List Nat} (h : a.length = b.length) : sum β a b = row (carryingAdd β) false a b := by
-  simp [sum, ← h, rowUp]
-
-theorem difference_of_one_length {β : Nat} {a b : List Nat} (h : a.length = b.length) : difference β a b = row (borrowingSub β) false a b := by
-  simp [difference, ← h, rowUp]
 
 theorem add_step {β x y : Nat} (c : Bool) (hx : x < β) (hy : y < β) :
     (carryingAdd β x y c).1 + β * (carryingAdd β x y c).2.toNat = x + y + c.toNat ∧ (carryingAdd β x y c).1 < β := by

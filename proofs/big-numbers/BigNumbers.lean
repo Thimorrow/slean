@@ -49,8 +49,7 @@ functions and hold them to the code (`cargo xtask proof-check`, spec 003 FR35). 
 #print axioms BigNumbers.sum_right
 #print axioms BigNumbers.difference_right
 #print axioms BigNumbers.negate_right
-#print axioms BigNumbers.sum_of_one_length
-#print axioms BigNumbers.difference_of_one_length
+#print axioms BigNumbers.rowInTurns_eq
 #print axioms BigNumbers.shlMag_right
 #print axioms BigNumbers.shlMag_normal
 #print axioms BigNumbers.shlMag_length

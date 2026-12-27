@@ -11,7 +11,7 @@
 //!
 //! A product takes its room once: each step works in the result and in scratch that its caller gives.
 
-use super::{add_at, add_few_to, add_to, difference, negate, ntt, sub_from};
+use super::{add_at, add_to, difference, negate, ntt, sub_from};
 
 /// From this many limbs of the shorter number on, a product is Karatsuba's, and a square.
 const KARATSUBA: usize = 28;
@@ -118,7 +118,7 @@ fn square(r: &mut [u64], a: &[u64]) {
         at += 4;
         let above = add_mul(&mut r[2 * at - 4..end], &a[at..], x);
         r[end..end + 4].copy_from_slice(&above);
-        add_few_to(&mut r[own_at..], &own);
+        add_to(&mut r[own_at..], &own);
     }
     for (i, &x) in ones.iter().enumerate() {
         let (at, end) = (2 * (at + i) + 1, at + i + a.len());
