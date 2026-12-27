@@ -2676,6 +2676,7 @@ slean-rt-core	session	THREAD_TRACKING	thread-local	thread	a flag of this thread,
 slean-ir	field_reads	COMPILED	atomic	process	the fields that code compiled so far reads: compiled code is the process's (spec 043 FR20)
 slean-ir	field_reads	HEADERS	atomic	process	the shapes and fields whose reads are told, set at the start and once when recording begins, the same whatever ran before (spec 017 FR72)
 slean-ir	field_reads	TOLD	once	immutable	registered once, the same function whatever ran before
+slean-ir	field_reads	WATCHED	once	process	what's known of the structures whose fields' reads are told, set with their shapes: at the start and once when recording begins, the same whatever ran before (spec 043 FR20)
 slean-ir	interp::session_import_envs	C	lock	session-scoped	the environments each session's imports made (spec 044 FR34), forgotten when it ends
 slean-ir	interp::slean_ir_add_heartbeats	ADD	once	immutable	the address of lean_add_heartbeats, set once (IR, Dec 20)
 slean-ir	jit::aot::build_id	ID	once	immutable	a name for this build of slean, from its own bytes

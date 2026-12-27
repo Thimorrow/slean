@@ -2448,8 +2448,8 @@ pub fn install() {
     // the environment it reads itself: of all that matter once the process records what commands
     // read. Native code tells nothing: what an import left to be built is built before any runs.
     use slean_lean::env::raw_fields;
-    watch_fields(&raw_fields::ALWAYS);
-    raw_fields::set_watch_recording(|| watch_fields(&raw_fields::RECORDING));
+    watch_fields(false);
+    raw_fields::set_watch_recording(|| watch_fields(true));
     slean_base::natives::before_foreign_code(slean_lean::env::pack_read::build_all);
     slean_lean::compiler::lcnf::names_here::ask_the_files_by(|env, opts, m, of| {
         // SAFETY: borrowed objects, which outlive the environment.
@@ -2495,22 +2495,26 @@ pub fn install() {
     slean_lean::grind::goal_fields::register_states();
 }
 
-/// Has slean-ir tell slean-lean's `raw_fields` of the reads of `fields`. Code compiled before that reads
-/// such a field tells nothing: the process then counts as one with foreign code.
-fn watch_fields(fields: &'static [slean_lean::env::raw_fields::Field]) {
+/// Has slean-ir tell slean-lean's `raw_fields` of the reads of its fields: those that are always told of, or those that are where commands' reads are
+/// recorded. Code compiled before that reads such a field tells nothing: the process then counts as one with foreign code.
+fn watch_fields(recording: bool) {
+    use slean_ir::field_reads::{Watched, header, watch};
     use slean_lean::env::raw_fields::{before_read, watched};
-    let told = |o: Obj, i: u32| {
+    let told = |number: u32, o: Obj| {
         let p = o as RawLean;
-        // SAFETY: a live object, borrowed for the call (`field_reads`).
-        before_read(unsafe { lean_obj::ffi::borrow::<LObj>(&p) }, i);
+        // SAFETY: a live object, borrowed for the call, or null (`field_reads`).
+        let o = (!p.is_null()).then(|| unsafe { lean_obj::ffi::borrow::<LObj>(&p) });
+        before_read(number, o);
     };
-    let reads: Vec<_> = watched(fields)
-        .map(|(i, s)| {
-            let header = slean_ir::field_reads::header(s.constructor, s.objects, s.scalars);
-            (i, header)
+    let reads: Vec<_> = watched(recording)
+        .map(|(number, field, s, known_by)| Watched {
+            field,
+            header: header(s.constructor, s.objects, s.scalars),
+            known_by,
+            number,
         })
         .collect();
-    if !slean_ir::field_reads::watch(&reads, told) {
+    if !watch(&reads, told) {
         slean_base::natives::note_foreign_code();
     }
 }

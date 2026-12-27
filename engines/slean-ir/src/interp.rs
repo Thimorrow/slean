@@ -2728,7 +2728,11 @@ impl Interp {
                         o as u64
                     }
                 }
-                Ex::Proj(i, x) => crate::field_reads::field(self.obj(bp, *x), *i) as u64,
+                Ex::Proj(i, x) => crate::field_reads::field(self.obj(bp, *x), *i, false) as u64,
+                Ex::ProjOpened(i, x) => {
+                    crate::field_reads::field(self.obj(bp, *x), *i, true) as u64
+                }
+                Ex::LetGo(i, x) => abi::lean_ctor_get(self.obj(bp, *x), *i) as u64,
                 Ex::UProj(i, x) => abi::lean_ctor_get_usize(self.obj(bp, *x), *i) as u64,
                 Ex::SProj(off, x) => {
                     let o = self.obj(bp, *x);
