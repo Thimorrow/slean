@@ -8,6 +8,7 @@ import BigNumbers.ByTwo
 import BigNumbers.Division
 import BigNumbers.LongDivision
 import BigNumbers.Quotients
+import BigNumbers.Exact
 import BigNumbers.Gcd
 import BigNumbers.Powers
 import BigNumbers.Decimal
@@ -33,6 +34,7 @@ functions and hold them to the code (`cargo xtask proof-check`, spec 003 FR35). 
 * `ByOne`: quotients and remainders by one limb.
 * `ByTwo`: by two limbs, and which way is taken.
 * `Division`, `LongDivision`, `Quotients`: by more limbs, one after the other, by halves, and from the highest limbs alone.
+* `Exact`: quotients of multiples, from the lowest limb up.
 * `Gcd`: the greatest common divisor's twos.
 * `Powers`: powers, and division by a power of two.
 * `Decimal`: printing and reading.
@@ -83,6 +85,11 @@ functions and hold them to the code (`cargo xtask proof-check`, spec 003 FR35). 
 #print axioms BigNumbers.leave_right
 #print axioms BigNumbers.divideInPlace_right
 #print axioms BigNumbers.quotients_and_remainders
+#print axioms BigNumbers.oddInverse_right
+#print axioms BigNumbers.fromBelow_right
+#print axioms BigNumbers.belowByLimb_right
+#print axioms BigNumbers.exactMag_right
+#print axioms BigNumbers.int_exact_right
 #print axioms BigNumbers.gcdMag_right
 #print axioms BigNumbers.gcd_twos
 #print axioms BigNumbers.toDecimal_right

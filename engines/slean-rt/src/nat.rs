@@ -10,10 +10,10 @@ use lean_obj::{Int, LString, Nat, Value};
 use lean_types::OptionApi as _;
 use lean_types::init::data::string::defs::Slice;
 use slean_base::mag::{
-    add_mag_into, and_mag_into, bit_length, cmp_mag, div_mag_into, div_room, divrem_mag, gcd_mag,
-    gcd_wide, gcd_words, log2_exact, low_mag_into, mul_mag_into, or_mag_into, pow_mag_into,
-    pow_room, rem_mag_into, shl_mag_into, shl_room, shr_mag_into, sqrt_mag_into, sub_mag,
-    sub_mag_into, to_decimal, try_sub_mag_into, xor_mag_into,
+    add_mag_into, and_mag_into, bit_length, cmp_mag, div_mag_into, div_room, divrem_mag,
+    exact_mag_into, gcd_mag, gcd_wide, gcd_words, log2_exact, low_mag_into, mul_mag_into,
+    or_mag_into, pow_mag_into, pow_room, rem_mag_into, shl_mag_into, shl_room, shr_mag_into,
+    sqrt_mag_into, sub_mag, sub_mag_into, to_decimal, try_sub_mag_into, xor_mag_into,
 };
 use slean_base::number::{Integer, Natural};
 use slean_rt_core::nat::mpz_len;
@@ -856,14 +856,31 @@ pub fn int64_of_big_int(a: &Int) -> i64 {
     low64(below_zero, &m) as i64
 }
 
-/// `Nat.divExact` on big numbers (`lean_nat_big_div_exact`): the quotient, as [`big_div`].
+/// `Nat.divExact` on big numbers (`lean_nat_big_div_exact`), for an `a` that is a multiple of `b`: the quotient, as [`big_div`].
 pub fn big_div_exact(a: &Nat, b: &Nat) -> Nat {
-    big_div(a, b)
+    if boxed(a) || mag(b).is_empty() {
+        return big_div(a, b);
+    }
+    if let Some(n) = by_signs(a, b, |a, b| a.tdiv_tmod(b).0) {
+        return n;
+    }
+    let (x, y) = (mag(a), mag(b));
+    if let Some(n) = in_wide_mag(&x, &y, u128::checked_div) {
+        return n;
+    }
+    Nat::written(div_room(&x, &y), |o| exact_mag_into(&x, &y, o))
 }
 
-/// `Int.divExact` on big integers (`lean_int_big_div_exact`): the quotient, as [`int_big_div`].
+/// `Int.divExact` on big integers (`lean_int_big_div_exact`), for an `a` that is a multiple of `b`: the quotient, as [`int_big_div`].
 pub fn int_big_div_exact(a: &Int, b: &Int) -> Int {
-    int_big_div(a, b)
+    if let Some(n) = in_wide(a, b, i128::checked_div) {
+        return n;
+    }
+    let ((s, x), (t, y)) = (signed_mag(a), signed_mag(b));
+    if y.is_empty() {
+        return Int::from_i64(0);
+    }
+    Int::written(s != t, div_room(&x, &y), |o| exact_mag_into(&x, &y, o))
 }
 
 /// A `USize` too big to box, as a `Nat` (`lean_big_usize_to_nat`).
@@ -1128,6 +1145,9 @@ mod tests {
             if !boxed(&a) && !mag(&c).is_empty() {
                 tell("div", nat(&a), nat(&c), nat(&big_div(&a, &c)));
                 tell("mod", nat(&a), nat(&c), nat(&big_mod(&a, &c)));
+                let multiple = big_mul(&a, &c);
+                let exact = big_div_exact(&multiple, &c);
+                tell("exact", nat(&multiple), nat(&c), nat(&exact));
             }
             // (the kernel's and `Meta`'s numbers the same way, a power of two among them on either side)
             if !mag(&c).is_empty() {
@@ -1188,6 +1208,9 @@ mod tests {
                 tell("int tmod", int(&i), int(&d), int(&int_big_mod(&i, &d)));
                 tell("int ediv", int(&i), int(&d), int(&int_big_ediv(&i, &d)));
                 tell("int emod", int(&i), int(&d), int(&int_big_emod(&i, &d)));
+                let multiple = int_big_mul(&i, &d);
+                let exact = int_big_div_exact(&multiple, &d);
+                tell("int exact", int(&multiple), int(&d), int(&exact));
             }
             tell("int neg", int(&i), int(&j), int(&int_big_neg(&i)));
             tell("int cmp", int(&i), int(&j), order(int_cmp(&i, &j)));

@@ -10,6 +10,8 @@
 //! - A quotient alone needs only the highest limbs of both numbers, as many of the divisor as it has itself ([`estimate`]). It's one more than the right one
 //!   once in `β` times about, and says where it may be.
 //! - The remainder of a long number by one that's little shorter is what the quotient's product leaves ([`leave`]).
+//! - The quotient of a multiple is found from its lowest limb up, without an estimate ([`from_below`]), and the higher half of a long one from the highest
+//!   limbs ([`exact_mag_into`]).
 
 use super::{add_to, cmp_mag, mul, norm, shr_into, sub_from};
 use core::cell::Cell;
@@ -577,6 +579,128 @@ fn both(q: &mut [u64], r: &mut [u64], a: &[u64], b: &[u64]) {
     })
 }
 
+// ----- Exact quotients -----
+
+/// `1/d` modulo `β`, for an odd `d`.
+fn odd_inverse(d: u64) -> u64 {
+    // where `x·d` is `1 - y`, `x·(1 + y)·d` is `1 - y²`; of `d` itself `y` is a multiple of 8, so after five times it's 0
+    let (mut x, mut y) = (d, 1u64.wrapping_sub(d.wrapping_mul(d)));
+    for _ in 0..5 {
+        x = x.wrapping_mul(y.wrapping_add(1));
+        y = y.wrapping_mul(y);
+    }
+    x
+}
+
+/// `q = q/d` modulo `β^k`, for the `k` limbs of `q` and an odd `d`: each limb from the lowest one of what's left, and a row of products taken from the others
+/// (T. Jebelean, "An algorithm for exact division", 1993; "Exact Division" in GMP's manual).
+pub(super) fn from_below(q: &mut [u64], d: &[u64]) {
+    let k = q.len();
+    let v = odd_inverse(d[0]);
+    let mut borrow = false;
+    for i in 0..k {
+        let x = q[i].wrapping_mul(v);
+        let end = k.min(i + d.len());
+        let above = sub_mul(&mut q[i..end], &d[..end - i], x);
+        // (the limb above that is the highest one of the next row)
+        if let Some(y) = q.get_mut(end) {
+            (*y, borrow) = y.borrowing_sub(above, borrow);
+        }
+        q[i] = x;
+    }
+}
+
+/// [`from_below`] by one limb, for the `k` limbs `a`: two at a time where they are more than a few. Each goes to `put`.
+#[inline(always)]
+fn from_below_by_limb(k: usize, a: impl Fn(usize) -> u64, d: u64, mut put: impl FnMut(usize, u64)) {
+    let v = odd_inverse(d);
+    // what the quotient so far, times `d`, has above the limbs that it's the quotient of
+    let mut above = 0;
+    let mut i = 0;
+    if k >= 4 {
+        // `1/d` modulo `β²`
+        let v = u128::from(v);
+        let v = v.wrapping_mul(2u128.wrapping_sub(v.wrapping_mul(d.into())));
+        while i + 2 <= k {
+            let (a0, a1) = (a(i), a(i + 1));
+            // (the first of the products doesn't wait for the limbs before)
+            let x = two(a1, a0)
+                .wrapping_mul(v)
+                .wrapping_sub(v.wrapping_mul(above.into()));
+            let high = (x >> 64) as u64;
+            let (low, up) = high.carrying_mul(d, 0);
+            above = up + u64::from(low > a1);
+            put(i, x as u64);
+            put(i + 1, high);
+            i += 2;
+        }
+    }
+    while i < k {
+        let a = a(i);
+        let x = a.wrapping_sub(above).wrapping_mul(v);
+        let (low, up) = x.carrying_mul(d, 0);
+        above = up + u64::from(low > a);
+        put(i, x);
+        i += 1;
+    }
+}
+
+/// How many of the `k` limbs of an exact quotient by a divisor of `n` are found from below. The others are found from the highest limbs: the first ones from
+/// each end take the fewest products, which for few limbs isn't worth the time that it takes to begin again, and for very many those from above are found by
+/// halves.
+fn below(n: usize, k: usize) -> usize {
+    let m = n.min(k);
+    match k < 32 || m * m < 4 * k + 100 {
+        true => k,
+        false => (k / 2 + 1).min(48),
+    }
+}
+
+/// `a / b` for an `a` that is a multiple of a `b` above 0, into `q` (at least [`div_room`] limbs, all 0): the result's length. Its lower limbs are found from
+/// below and the higher ones from above (W. Krandick and T. Jebelean, "Bidirectional exact integer division", 1996). For any other `a` it's some number, as
+/// GMP's is.
+pub fn exact_mag_into(a: &[u64], b: &[u64], q: &mut [u64]) -> usize {
+    let k = digits(a, b);
+    let q = &mut q[..k];
+    if k == 0 {
+        return 0;
+    }
+    // both without the zeros below `b`, which are below `a`, too
+    let zeros = b.iter().take_while(|&&x| x == 0).count();
+    let (a, b) = (&a[zeros..], &b[zeros..]);
+    let s = b[0].trailing_zeros();
+    let limb = |x: &[u64], i: usize| {
+        let above = x.get(i + 1).copied().unwrap_or(0);
+        x[i] >> s | above << 1 << (63 - s)
+    };
+    if let [d] = *b {
+        from_below_by_limb(k, |i| limb(a, i), d >> s, |i, x| q[i] = x);
+        return norm(q).len();
+    }
+    let h = below(b.len(), k);
+    let low = &mut q[..h];
+    in_room(b.len().min(h), |d| {
+        for (i, d) in d.iter_mut().enumerate() {
+            *d = limb(b, i);
+        }
+        for (i, q) in low.iter_mut().enumerate() {
+            *q = limb(a, i);
+        }
+        from_below(low, d);
+    });
+    if h < k {
+        // the highest limb of these is the lowest one of the others, too, and says whether they are one too many
+        let last = q[h - 1];
+        let q = &mut q[h - 1..];
+        estimate(q, &a[h - 1..], b);
+        if q[0] != last {
+            cold_path();
+            sub_from(q, &[1]);
+        }
+    }
+    norm(q).len()
+}
+
 /// The quotient and the remainder of `a` by a `b` above 0.
 pub fn divrem_mag(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
     let (mut q, mut r) = (vec![0; div_room(a, b)], vec![0; a.len().min(b.len())]);
@@ -744,6 +868,33 @@ mod tests {
             assert_eq!(div_limb(&mut by_limb, d), rest, "{a:x?} by {d:x}");
             assert_eq!(by_limb, q, "{a:x?} by {d:x}");
             assert_eq!(rem_limb(&a, d), rest, "{a:x?} by {d:x}");
+        }
+    }
+
+    /// spec 010 FR2: the quotient of a multiple is the number that it's a multiple by, for quotients and divisors of every length to 20 and some to 150, in
+    /// both of which any of the lowest limbs may be 0; for those of a quotient that has only zeros there, the highest limbs alone say one too many.
+    #[test]
+    fn exact_quotients() {
+        let mut rng = Random::new(0x452821e638d01377);
+        for case in 0..60_000 {
+            let length = |rng: &mut Random| match rng.below(12) {
+                0 => rng.below(150) + 1,
+                _ => rng.below(20) + 1,
+            };
+            let (n, k) = (length(&mut rng), length(&mut rng));
+            let (mut b, mut q) = (some_mag(&mut rng, n), some_mag(&mut rng, k));
+            for (x, some) in [(&mut b, case % 3 == 0), (&mut q, case % 4 == 0)] {
+                if some {
+                    let zeros = rng.below(x.len());
+                    x[..zeros].fill(0);
+                    x[zeros] = (x[zeros] | 1) << rng.below(64) | u64::from(case % 8 == 0);
+                }
+            }
+            let (b, q) = (norm(&b), norm(&q));
+            let a = mul_mag(q, b);
+            let mut r = vec![0; div_room(&a, b)];
+            let m = exact_mag_into(&a, b, &mut r);
+            assert!(r[..m] == *q, "{} by {} limbs", a.len(), b.len());
         }
     }
 

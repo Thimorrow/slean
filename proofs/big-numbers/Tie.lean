@@ -98,12 +98,19 @@ def product (a b : List Nat) : List Nat :=
   let r := limbsOf β (value β a * value β b)
   r ++ List.replicate (a.length + b.length - r.length) 0
 
-/-- The quotient, found alone, or the remainder; the lengths at which another way begins are those of the code. -/
+/-- `divide_by`, `CUTS`, and all other lengths at which another way begins, as the code has them. -/
+def halves (u d : List Nat) : List Nat × List Nat := divideBy β (fun n k => n < 48 || k < 12) product (inverse β d) 64 u d
+def ways : Ways := ⟨160, 12, fun n k => k * k < 2 * n⟩
+
+/-- The quotient, found alone, or the remainder. -/
 def divided (rest : Bool) (a b : List Nat) : List Nat :=
-  let ways : Ways := ⟨160, 12, fun n k => k * k < 2 * n⟩
-  let f := fun u d => divideBy β (fun n k => n < 48 || k < 12) product (inverse β d) 64 u d
-  let r := divMag 64 (fun a b => if rest then ([], (both 64 ways f product a b).1) else (quotient 64 ways f product a b, [])) a b
+  let r := divMag 64 (fun a b => if rest then ([], (both 64 ways halves product a b).1) else (quotient 64 ways halves product a b, [])) a b
   if rest then r.2 else r.1
+
+/-- The quotient of a multiple. -/
+def exactly (a b : List Nat) : List Nat :=
+  let below := fun n k => let m := min n k; if k < 32 || m * m < 4 * k + 100 then k else min (k / 2 + 1) 48
+  exactMag 64 ways.cuts halves below (fun k => if k < 4 then 0 else k / 2) a b
 
 /-- Whether the answer `r` is what's proved, and what Lean defines. -/
 def right (op a b r : String) : IO Bool := do
@@ -135,6 +142,7 @@ def right (op a b r : String) : IO Bool := do
   | "mod" => two (fun a b => match log2Exact 64 b with
       | some k => lowMag 64 a k
       | none => divided true a b) (· % ·)
+  | "exact" => two exactly (· / ·)
   | "pow" => by_count (fun a e => limbsOf β (powMag 64 a e)) (· ^ ·)
   | "sqrt" => do
     let (a, r) := (← limbs! a, ← limbs! r)
@@ -155,6 +163,7 @@ def right (op a b r : String) : IO Bool := do
   | "int tmod" => int (fun a b => (a.1, limbsOf β (value β a.2 % value β b.2))) Int.tmod
   | "int ediv" => int (fun a b => let (m, n) := (value β a.2, value β b.2); (a.1 != b.1, limbsOf β (if a.1 && m % n != 0 then m / n + 1 else m / n))) (· / ·)
   | "int emod" => int (fun a b => let (m, n) := (value β a.2, value β b.2); (false, limbsOf β (if a.1 && m % n != 0 then n - m % n else m % n))) (· % ·)
+  | "int exact" => int (fun a b => (a.1 != b.1, exactly a.2 b.2)) (· / ·)
   | "int neg" => int (fun a _ => (!a.1, a.2)) (fun a _ => -a)
   | "int cmp" => do
     let (a, b, r) := (← signed! a, ← signed! b, ← nat! r)
