@@ -19,6 +19,7 @@ mod data_big_numbers;
 mod data_data_json;
 mod data_data_json_pretty;
 mod data_data_options;
+mod data_editor_positions;
 mod data_monad_traversals;
 mod data_names;
 mod data_specializations;
