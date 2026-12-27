@@ -121,7 +121,7 @@ pub fn hits() -> u64 {
     HITS.with(std::cell::Cell::get)
 }
 
-/// `--no-proof-cache` (read by the driver before anything elaborates): the cache off for this
+/// `--no-proof-cache` (read by the shell before anything elaborates): the cache off for this
 /// process.
 pub fn disable() {
     DISABLED.store(true, std::sync::atomic::Ordering::Relaxed);

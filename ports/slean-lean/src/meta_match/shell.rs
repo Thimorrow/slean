@@ -368,6 +368,12 @@ fn process_core(
     opt_arg: LOption<LString>,
 ) -> Result<ShellOptions, u32> {
     match opt {
+        // spec 017 FR48: slean's --no-proof-cache. Only the shell knows which arguments
+        // are options and which are values or belong to a program run with --run.
+        'X' => {
+            crate::elab::proof_cache::disable();
+            return Ok(opts);
+        }
         'e' => {
             // undocumented
             sh::set_exit_on_panic(true);

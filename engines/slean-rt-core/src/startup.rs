@@ -362,6 +362,10 @@ impl WinGetopt {
     }
 
     fn remaining(mut self) -> Vec<String> {
+        // A short -r (also in -qr) stops the parse before next_opt advances past its token.
+        if self.short_pos > 0 {
+            self.idx += 1;
+        }
         if self.idx < self.args.len() {
             self.positional
                 .extend(self.args[self.idx..].iter().cloned());

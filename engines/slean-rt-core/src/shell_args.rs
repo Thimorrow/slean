@@ -20,6 +20,8 @@ pub(crate) const LONG_OPTIONS: &[(&CStr, c_int, u8)] = {
         (c"githash", NO, b'g'),
         (c"short-version", NO, b'V'),
         (c"run", NO, b'r'),
+        // spec 017 FR48: a long option only. After --run it belongs to the program (#62).
+        (c"no-proof-cache", NO, b'X'),
         (c"o", OPT, b'o'),
         (c"i", OPT, b'i'),
         (c"stdin", NO, b'I'),
@@ -112,7 +114,7 @@ pub(crate) unsafe fn each_option(
     unsafe {
         optind = 0;
         loop {
-            let c = libc::getopt_long(
+            let mut c = libc::getopt_long(
                 argc,
                 argv,
                 OPT_STR.as_ptr(),
@@ -121,6 +123,14 @@ pub(crate) unsafe fn each_option(
             );
             if c == -1 {
                 break; // end of command line
+            }
+            // getopt_long accepts prefixes. Only the exact flag may change the process's
+            // cache setting (the Lake worker declines that spelling, spec 044 FR23).
+            // SAFETY: for this no-argument long option, optind just advanced past its token.
+            if c == c_int::from(b'X')
+                && CStr::from_ptr(*argv.add((optind - 1) as usize)) != c"--no-proof-cache"
+            {
+                c = c_int::from(b'?');
             }
             let arg = (!optarg.is_null()).then(|| CStr::from_ptr(optarg));
             match f(c, arg) {
@@ -214,5 +224,24 @@ mod tests {
             ]
         );
         assert_eq!(rest, ["b.lean"]);
+    }
+
+    /// spec 010 FR33, spec 017 FR48: only a complete option of lean's disables the cache.
+    #[test]
+    fn proof_cache_flag_is_an_option_only_in_option_position() {
+        let flag = "--no-proof-cache";
+        let (seen, rest) = parse(&["lean", "-o", flag, flag, "-qr", "a.lean", flag]);
+        assert_eq!(
+            seen,
+            [
+                ('o', Some(flag.into())),
+                ('X', None),
+                ('q', None),
+                ('r', None)
+            ]
+        );
+        assert_eq!(rest, ["a.lean", flag]);
+        assert_eq!(parse(&["lean", "--", flag]), (vec![], vec![flag.into()]));
+        assert_eq!(parse(&["lean", "--no-proof"]).0, [('?', None)]);
     }
 }
