@@ -265,8 +265,10 @@ fn measured(ws: &Path, sides: &[Option<PathBuf>; 3], rounds: usize) -> Result<Co
     let mut costs = Costs::new();
     for round in 0..rounds {
         for &at in &here {
-            for (side, toolchain) in sides.iter().enumerate() {
-                let Some(toolchain) = toolchain else { continue };
+            for side in slean_oracle::turns::order(sides.len(), round) {
+                let Some(toolchain) = &sides[side] else {
+                    continue;
+                };
                 let run = format!("{round}_{side}_{at}");
                 let usage = build(ws, toolchain, &run, at)?;
                 let cost = costs.entry(at).or_default();

@@ -44,7 +44,8 @@ pub const USAGE: &str =
       file each build writes, with wall time and peak RSS; write <out>/report.{json,md}.
       `corpus list` prints a selection, `corpus report FILE` reprints a report's table, and
       `corpus import --harvest FILE --out FILE` makes a manifest from a harvested package list, and
-      `corpus bench TREE --toolchain A --toolchain B --rounds N -- lake build …` times a command.
+      `corpus bench TREE --toolchain A --toolchain B --rounds N -- lake build …` times a command by turns: each round a run
+      of each toolchain, from a new copy of it, the order turned by one, and what each takes by the first one's time.
       `cargo xtask corpus --help` lists the options.
 ";
 
@@ -63,7 +64,7 @@ struct CorpusArgs {
     command: String,
     /// The report `report` prints (or `closure`'s directories, `bench`'s tree).
     files: Vec<PathBuf>,
-    /// `bench`: the toolchains to time the command with (each `bin/` first on PATH).
+    /// `bench`: the toolchains to time the command with (each `bin/` first on PATH), the one to compare with first.
     #[arg(long)]
     toolchain: Vec<PathBuf>,
     /// Explain differing `.olean` files declaration by declaration (the oracle's `diff-builds`:
@@ -168,7 +169,8 @@ struct CorpusArgs {
     /// Pin every build to these CPUs (a taskset list such as 0-11).
     #[arg(long)]
     cpus: Option<String>,
-    /// Builds per side, interleaved; the fastest run without major faults counts (spec 004).
+    /// Builds per side, by turns; the fastest run without major faults counts (spec 004). `bench`: rounds, as many as
+    /// there are toolchains or a multiple; six at least say whether a difference is one.
     #[arg(long, default_value_t = 1)]
     rounds: usize,
     /// Packages fetched and prepared at once.
@@ -921,14 +923,10 @@ fn run_package(
     for round in 0..rounds {
         let r = setup(&reference.dir, "reference", round, vec![]);
         let s = slean.map(|d| setup(d, "slean", round, slean_env.to_vec()));
-        // Interleaved, alternating which side goes first (spec 004 FR38).
-        if round % 2 == 0 {
-            sides.push(r);
-            sides.extend(s);
-        } else {
-            sides.extend(s);
-            sides.push(r);
-        }
+        // By turns (spec 004 FR38, FR46).
+        let of = [Some(r), s];
+        let order = slean_oracle::turns::order(of.len(), round);
+        sides.extend(order.into_iter().filter_map(|side| of[side].clone()));
     }
     // FR23: the A/B experiment's builds, alternating with plain ones after the first round.
     if let Some(d) = slean {

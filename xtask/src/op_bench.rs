@@ -258,8 +258,9 @@ struct Program {
 }
 
 /// Runs each program once on each side in each mode, all its operations or those in `only`, and keeps
-/// what is new or faster in `times`.
+/// what is new or faster in `times`. The sides go by turns: `at` counts the rounds.
 fn round(
+    at: usize,
     beside: Beside,
     builds: &[Build; 2],
     programs: &[Program],
@@ -275,7 +276,8 @@ fn round(
             continue;
         }
         for (k, p) in programs.iter().enumerate() {
-            for (side, b) in builds.iter().enumerate() {
+            for side in slean_oracle::turns::order(builds.len(), at) {
+                let b = &builds[side];
                 let mut cmd = match mode {
                     Mode::Compiled => match &p.exes {
                         Some(exes) => users_command(&exes[side]),
@@ -474,12 +476,12 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
     };
     let (builds, programs) = build(&work, beside, untrained, slean, &args)?;
     let mut times = BTreeMap::new();
-    for _ in 0..rounds.max(1) {
-        round(beside, &builds, &programs, None, &mut times)?;
+    for at in 0..rounds.max(1) {
+        round(at, beside, &builds, &programs, None, &mut times)?;
     }
     // Another program on the machine makes a time longer, never shorter: an operation that looks too
     // slow is measured until it does not, and one that is stays so.
-    for _ in 0..AGAIN {
+    for at in 0..AGAIN {
         let slow = match &list {
             Some(list) => too_slow(beside, &times, list),
             None => slower(&times).map(|(op, _)| op.clone()).collect(),
@@ -487,7 +489,7 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         if slow.is_empty() {
             break;
         }
-        round(beside, &builds, &programs, Some(&slow), &mut times)?;
+        round(at, beside, &builds, &programs, Some(&slow), &mut times)?;
     }
     // (The fewest of many times goes by one run that was lucky, too: in one of four `any` over a list took less than in the others, on one side, and
     // slean looked slow for good. What's slow is so by the middle one of eight runs, too.)
@@ -496,7 +498,14 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         let mut runs = vec![];
         while !slow.is_empty() && runs.len() < AGAIN {
             let mut run = BTreeMap::new();
-            round(beside, &builds, &programs, Some(&slow), &mut run)?;
+            round(
+                runs.len(),
+                beside,
+                &builds,
+                &programs,
+                Some(&slow),
+                &mut run,
+            )?;
             runs.push(run);
         }
         let middle = middle(&runs);
