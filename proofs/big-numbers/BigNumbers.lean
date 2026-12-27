@@ -5,6 +5,9 @@ import BigNumbers.Signs
 import BigNumbers.Products
 import BigNumbers.ByOne
 import BigNumbers.ByTwo
+import BigNumbers.Division
+import BigNumbers.LongDivision
+import BigNumbers.Quotients
 import BigNumbers.Gcd
 import BigNumbers.Powers
 import BigNumbers.Decimal
@@ -28,7 +31,8 @@ functions and hold them to the code (`cargo xtask proof-check`, spec 003 FR35). 
 * `Signs`: the runtime's natural numbers and integers.
 * `Products`: products by hand.
 * `ByOne`: quotients and remainders by one limb.
-* `ByTwo`: by two limbs, and by any number of them.
+* `ByTwo`: by two limbs, and which way is taken.
+* `Division`, `LongDivision`, `Quotients`: by more limbs, one after the other, by halves, and from the highest limbs alone.
 * `Gcd`: the greatest common divisor's twos.
 * `Powers`: powers, and division by a power of two.
 * `Decimal`: printing and reading.
@@ -68,6 +72,17 @@ functions and hold them to the code (`cargo xtask proof-check`, spec 003 FR35). 
 #print axioms BigNumbers.byTwo_right
 #print axioms BigNumbers.divMag_right
 #print axioms BigNumbers.divMag_normal
+#print axioms BigNumbers.subMul_right
+#print axioms BigNumbers.byDigits_right
+#print axioms BigNumbers.byDigits_cut
+#print axioms BigNumbers.Near.right
+#print axioms BigNumbers.divideBy_right
+#print axioms BigNumbers.needs_right
+#print axioms BigNumbers.quotientBy_right
+#print axioms BigNumbers.estimate_right
+#print axioms BigNumbers.leave_right
+#print axioms BigNumbers.divideInPlace_right
+#print axioms BigNumbers.quotients_and_remainders
 #print axioms BigNumbers.gcdMag_right
 #print axioms BigNumbers.gcd_twos
 #print axioms BigNumbers.toDecimal_right

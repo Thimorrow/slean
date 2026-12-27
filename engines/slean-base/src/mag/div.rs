@@ -1,21 +1,17 @@
 //! Division of numbers of any length (little-endian `u64` limbs), as GMP has it (its manual, "Division Algorithms"), with which Lean divides big
-//! numbers; quotients and remainders are the same for every input (spec 010 FR2).
+//! numbers; quotients and remainders are the same for every input (spec 010 FR2). That they are what Lean defines, for numbers of any length, is proved in
+//! `proofs/big-numbers`.
 //!
 //! - By one limb and by two, each limb of the quotient is found by two products with an inverse of the divisor instead of the processor's division (N. Möller
-//!   and T. Granlund, "Improved division by invariant integers", IEEE Transactions on Computers 60, 2011). That what comes out is what Lean defines, for
-//!   numbers of any length, is proved in `proofs/big-numbers`.
-//! - By more limbs: schoolbook division (Knuth's algorithm D, `divrem_school`), which takes `n · (m − n)` limb products for an `m`-limb dividend and an
-//!   `n`-limb divisor, and Burnikel and Ziegler's recursive division (C. Burnikel and J. Ziegler, "Fast Recursive Division", MPI-I-98-1-022, 1998) over
-//!   the multiplication of [`mul_mag`], which takes a few multiplications of the quotient's size. lean4's tests/elab/lean_nat_gcd.lean divides a 25k-limb
-//!   number by a 16.8k-limb one. A quotient of at least as many limbs as the divisor ([`divrem_blocks`]): the dividend is cut into blocks of the (padded,
-//!   normalized) divisor's length and divided block by block, each step a two-blocks-by-one division ([`div_2n_1n`]) that recurses on halves. A shorter
-//!   quotient ([`divrem_short_quotient`]): the quotient of the top limbs, as many as the quotient's, is the quotient or one above it; one multiplication by
-//!   the whole divisor decides.
+//!   and T. Granlund, "Improved division by invariant integers", IEEE Transactions on Computers 60, 2011).
+//! - By more limbs, each of the quotient's is that of the three highest limbs by the two highest of the divisor, or one less ([`by_digits`]).
+//! - A long quotient by a long divisor is found by halves ([`divide_by`]): the higher half by the higher half of the divisor alone, and one product for the
+//!   lower half.
+//! - A quotient alone needs only the highest limbs of both numbers, as many of the divisor as it has itself ([`estimate`]). It's one more than the right one
+//!   once in `β` times about, and says where it may be.
+//! - The remainder of a long number by one that's little shorter is what the quotient's product leaves ([`leave`]).
 
-use super::{
-    add_mag, add_to, bit_length, cmp_mag, mul, mul_mag, norm, shl_into, shl_mag, shr_mag, sub_mag,
-    trim,
-};
+use super::{add_to, cmp_mag, mul, norm, shr_into, sub_from};
 use core::cell::Cell;
 use core::cmp::Ordering as Ord;
 use core::hint::{cold_path, select_unpredictable};
@@ -226,6 +222,361 @@ fn by_two(
 
 // ----- By more limbs -----
 
+/// `r -= a·x + above`, for limbs of one number: what is to be taken from the limb above them. The carries between the products, and then the difference's
+/// borrows, go from limb to limb in the processor's flag.
+#[inline(always)]
+fn turn<const T: usize>(r: &mut [u64; T], a: &[u64; T], x: u64, above: u64) -> u64 {
+    let (mut low, mut high) = ([0; T], [0; T]);
+    for i in 0..T {
+        (low[i], high[i]) = a[i].carrying_mul(x, 0);
+    }
+    let mut carry;
+    (low[0], carry) = low[0].overflowing_add(above);
+    for i in 1..T {
+        (low[i], carry) = low[i].carrying_add(high[i - 1], carry);
+    }
+    let mut borrow = false;
+    for i in 0..T {
+        (r[i], borrow) = r[i].borrowing_sub(low[i], borrow);
+    }
+    high[T - 1] + u64::from(carry) + u64::from(borrow)
+}
+
+/// `r -= a·x`, for an `r` as long as `a`: what is to be taken from the limb above it.
+#[inline(always)]
+fn sub_mul(r: &mut [u64], a: &[u64], x: u64) -> u64 {
+    let k = r.len() % 4;
+    let ((few, r), (a_few, a)) = (r.split_at_mut(k), a.split_at(k));
+    let mut above = match k {
+        1 => first::<1>(few, a_few, x),
+        2 => first::<2>(few, a_few, x),
+        3 => first::<3>(few, a_few, x),
+        _ => 0,
+    };
+    let turns = r.as_chunks_mut::<4>().0.iter_mut();
+    for (r, a) in turns.zip(a.as_chunks::<4>().0) {
+        above = turn(r, a, x, above);
+    }
+    above
+}
+
+/// [`turn`] for the first `T` limbs of `r` and `a`.
+#[inline(always)]
+fn first<const T: usize>(r: &mut [u64], a: &[u64], x: u64) -> u64 {
+    match (r.first_chunk_mut::<T>(), a.first_chunk::<T>()) {
+        (Some(r), Some(a)) => turn(r, a, x, 0),
+        _ => 0,
+    }
+}
+
+/// From this many limbs of the divisor and of the quotient on, half of the divisor's length of the quotient is found at once; for fewer, limb by limb, with a
+/// row of products for each.
+const HALVES: usize = 48;
+const ROWS: usize = 12;
+
+/// A quotient alone of this many limbs or more is found by halves.
+const CUTS: usize = 160;
+
+/// Whether a quotient of `k` limbs by a divisor of `n` is found limb by limb.
+fn by_rows(n: usize, k: usize) -> bool {
+    n < HALVES || k < ROWS
+}
+
+/// The schoolbook's division of `u` by a `d` of two limbs or more whose top bit is set, `v` being the [`reciprocal_3by2`] of its two highest limbs, for a
+/// `u` whose highest limbs, as many as `d` has, are below `d`: `u` becomes the remainder, as long as `d`, and above it the quotient. Each limb of the
+/// quotient, from the highest one down, is that of the three highest limbs left by the two highest of `d`, or one less; it takes the place of the highest
+/// limb left, which is gone then.
+///
+/// With `CUT` only the quotient is asked for, and limb `i` of it is found by the `i + 2` highest limbs of `d` alone (R. Brent and P. Zimmermann, "Modern
+/// Computer Arithmetic", 3.4). It may be one more than the right one then, but not where the remainder's highest limb is more than the number of the
+/// quotient's limbs.
+#[inline(always)]
+fn by_digits<const CUT: bool>(u: &mut [u64], d: &[u64], v: u64) {
+    let n = d.len();
+    let dd = two(d[n - 1], d[n - 2]);
+    let mut i = u.len() - n;
+    // (the two highest limbs left; those in `u` are gone)
+    let mut top = two(u[i + n - 1], u[i + n - 2]);
+    while i > 0 {
+        let cut = if CUT { n.saturating_sub(i + 1) } else { 0 };
+        let low = &d[cut..n - 2];
+        i -= 1;
+        let w = &mut u[i + cut..=i + n];
+        let u0 = w[low.len()];
+        let (mut digit, over);
+        if top < dd {
+            (digit, top) = div_3by2(top, u0, dd, v);
+            over = false;
+        } else {
+            cold_path();
+            if CUT && cmp_mag(&w[1..=low.len()], low) != Ord::Less {
+                // what's left is so close to `d` that all other limbs are the largest ones
+                u[n..=i + n].fill(u64::MAX);
+                u[n - 1] = 0;
+                return;
+            }
+            digit = u64::MAX;
+            (top, over) = dd.overflowing_add(u0.into());
+        }
+        let rest = &mut w[..low.len()];
+        let below;
+        (top, below) = top.overflowing_sub(sub_mul(rest, low, digit).into());
+        if below && !over {
+            cold_path();
+            digit -= 1;
+            let carry = add_to(rest, low);
+            top = top.wrapping_add(dd).wrapping_add(carry.into());
+        }
+        w[low.len() + 2] = digit;
+    }
+    (u[n - 2], u[n - 1]) = (top as u64, (top >> 64) as u64);
+}
+
+/// [`by_digits`], where the compiler knows the length of a short divisor: that takes a quarter less of the time.
+fn by_school(u: &mut [u64], d: &[u64], v: u64) {
+    match *d {
+        [a, b, c] => by_digits::<false>(u, &[a, b, c], v),
+        [a, b, c, e] => by_digits::<false>(u, &[a, b, c, e], v),
+        [a, b, c, e, f] => by_digits::<false>(u, &[a, b, c, e, f], v),
+        [a, b, c, e, f, g] => by_digits::<false>(u, &[a, b, c, e, f, g], v),
+        _ => by_digits::<false>(u, d, v),
+    }
+}
+
+/// [`by_digits`] for numbers of any length, with [`scratch`] `t`: of a long quotient by a long divisor, as many limbs at once as half of the divisor has
+/// (C. Burnikel and J. Ziegler, "Fast Recursive Division", MPI-I-98-1-022, 1998; "Divide and Conquer Division" in GMP's manual).
+fn divide_by(u: &mut [u64], d: &[u64], v: u64, t: &mut [u64]) {
+    let (n, k) = (d.len(), u.len() - d.len());
+    if by_rows(n, k) {
+        return by_school(u, d, v);
+    }
+    let half = n.div_ceil(2);
+    let mut i = k;
+    while i > 0 {
+        let b = if i % half == 0 { half } else { i % half };
+        i -= b;
+        by_top(&mut u[i..i + n + b], d, v, t);
+    }
+}
+
+/// [`divide_by`] for a quotient of fewer limbs than `d` has: that of the highest limbs by those of `d`, of which it takes one more than the quotient has, or
+/// one less than that. The other limbs of `d` need one product.
+fn by_top(u: &mut [u64], d: &[u64], v: u64, t: &mut [u64]) {
+    let (n, k) = (d.len(), u.len() - d.len());
+    if by_rows(n, k) {
+        return by_school(u, d, v);
+    }
+    let (low, high) = d.split_at(n - k - 1);
+    let over = by_equal_top(&mut u[low.len()..], high, v, t);
+    let (rest, q) = u.split_at_mut(n);
+    let t = &mut t[..n - 1];
+    match k >= low.len() {
+        true => mul::product_into(t, q, low),
+        false => mul::product_into(t, low, q),
+    }
+    if sub_from(rest, t) && !over {
+        cold_path();
+        add_to(rest, d);
+        sub_from(q, &[1]);
+    }
+}
+
+/// [`divide_by`] for a `u` whose highest limbs may be `d` itself: then all limbs of the quotient are the largest ones, and what they leave is `d` and the
+/// limbs below, which may be more than `d` has room for. Whether it's more.
+fn by_equal_top(u: &mut [u64], d: &[u64], v: u64, t: &mut [u64]) -> bool {
+    let (n, k) = (d.len(), u.len() - d.len());
+    if cmp_mag(&u[k..], d) == Ord::Less {
+        divide_by(u, d, v, t);
+        return false;
+    }
+    cold_path();
+    u[k..n].fill(0);
+    u[n..].fill(u64::MAX);
+    add_to(&mut u[..n], d)
+}
+
+/// The quotient alone, as [`by_digits`] with `CUT` finds it, for numbers of any length: first the limbs for which all of `d` counts, and then half of those
+/// that are left, by as many limbs of `d` and one more, for as long as they are many.
+#[inline(always)]
+fn quotient_by(u: &mut [u64], d: &[u64], v: u64, t: &mut [u64]) {
+    let n = d.len();
+    let mut i = u.len() - n;
+    if i >= n {
+        i = n - 1;
+        divide_by(&mut u[i..], d, v, t);
+    }
+    while i >= CUTS {
+        let cut = n - (i + 1);
+        let (u, d) = (&mut u[..i + n], &d[cut..]);
+        if cmp_mag(&u[i + cut..], d) != Ord::Less {
+            cold_path();
+            u[n..].fill(u64::MAX);
+            u[n - 1] = 0;
+            return;
+        }
+        i -= i / 2;
+        divide_by(&mut u[i + cut..], d, v, t);
+    }
+    by_digits::<true>(&mut u[..i + n], d, v);
+}
+
+/// How much room [`divide`] needs for a divisor of `n` limbs and a quotient of `k`.
+pub(super) fn scratch(n: usize, k: usize) -> usize {
+    if by_rows(n, k) { 0 } else { n }
+}
+
+/// Divides `u` by a `d` whose top bit is set, and which is no longer: `u` becomes the remainder, as long as `d`, and above it the quotient, as long as
+/// what's left. Whether the quotient has a 1 above that. `t` is room as [`scratch`] says.
+pub(super) fn divide(u: &mut [u64], d: &[u64], t: &mut [u64]) -> bool {
+    let (n, k) = (d.len(), u.len() - d.len());
+    let above = cmp_mag(&u[k..], d) != Ord::Less;
+    if above {
+        sub_from(&mut u[k..], d);
+    }
+    if let [d] = *d {
+        let r = div_limb(u, d);
+        u.copy_within(..k, 1);
+        u[0] = r;
+    } else {
+        divide_by(u, d, reciprocal_3by2(two(d[n - 1], d[n - 2])), t);
+    }
+    above
+}
+
+/// The limbs from the `p`-th one on of `a·2^s`, for an `s` below 64: `r` has room for as many as `a` has there, or for one more.
+#[inline(always)]
+fn shifted(r: &mut [u64], a: &[u64], p: usize, s: u32) {
+    let (low, high) = a.split_at(p);
+    let mut below = low.last().copied().unwrap_or(0);
+    let (r, above) = r.split_at_mut(high.len());
+    for (r, &x) in r.iter_mut().zip(high) {
+        *r = x << s | below >> 1 >> (63 - s);
+        below = x;
+    }
+    if let [above] = above {
+        *above = below >> 1 >> (63 - s);
+    }
+}
+
+/// `f` of room for `n` limbs, all 0: on the stack for a few.
+#[inline(always)]
+fn in_room<T>(n: usize, f: impl FnOnce(&mut [u64]) -> T) -> T {
+    let (mut few, mut more, mut many);
+    let room: &mut [u64] = match n {
+        0..=24 => {
+            few = [0; 24];
+            &mut few[..n]
+        }
+        25..=128 => {
+            more = [0; 128];
+            &mut more[..n]
+        }
+        _ => {
+            many = vec![0; n];
+            &mut many
+        }
+    };
+    f(room)
+}
+
+/// The quotient of `a` by `b`, or one more, into `q`, as long as [`digits`] says: from the highest limbs alone, of `b` as many as the quotient has and one
+/// more ("Small Quotient Division" in GMP's manual). Whether it's sure to be the quotient.
+fn estimate(q: &mut [u64], a: &[u64], b: &[u64]) -> bool {
+    let k = q.len();
+    let m = b.len().min(k + 1);
+    // (where the compiler knows the lengths, the shortest ones take half of the time)
+    match (k, m) {
+        (1, 2) => by_highest(q, a, b, &mut [0; 2], &mut [0; 3], &mut []),
+        (2, 3) => by_highest(q, a, b, &mut [0; 3], &mut [0; 5], &mut []),
+        (3, 4) => by_highest(q, a, b, &mut [0; 4], &mut [0; 7], &mut []),
+        (4, 5) => by_highest(q, a, b, &mut [0; 5], &mut [0; 9], &mut []),
+        (_, 3) => in_room(3 + k, |u| by_highest(q, a, b, &mut [0; 3], u, &mut [])),
+        (_, 4) => in_room(4 + k, |u| by_highest(q, a, b, &mut [0; 4], u, &mut [])),
+        (_, 5) => in_room(5 + k, |u| by_highest(q, a, b, &mut [0; 5], u, &mut [])),
+        (_, 6) => in_room(6 + k, |u| by_highest(q, a, b, &mut [0; 6], u, &mut [])),
+        _ => in_room(2 * m + k + scratch(m, k), |room| {
+            let (d, room) = room.split_at_mut(m);
+            let (u, t) = room.split_at_mut(m + k);
+            by_highest(q, a, b, d, u, t)
+        }),
+    }
+}
+
+/// [`estimate`], with room `d` for the limbs of `b` that it takes, `u` for as many and those of the quotient, and [`scratch`] `t`.
+#[inline(always)]
+fn by_highest(
+    q: &mut [u64],
+    a: &[u64],
+    b: &[u64],
+    d: &mut [u64],
+    u: &mut [u64],
+    t: &mut [u64],
+) -> bool {
+    let (n, m) = (b.len(), d.len());
+    let s = b[n - 1].leading_zeros();
+    shifted(d, b, n - m, s);
+    shifted(u, a, n - m, s);
+    let v = reciprocal_3by2(two(d[m - 1], d[m - 2]));
+    quotient_by(u, d, v, t);
+    q.copy_from_slice(&u[m..]);
+    u[m - 1] > q.len() as u64
+}
+
+/// `r = a − b·q`, for a `q` that's the quotient of `a` by `b` or one more, and puts `q` right. As many of the lowest limbs as `b` has and one more say it: by
+/// a row for each of the quotient's, or by one product.
+fn leave(r: &mut [u64], a: &[u64], b: &[u64], q: &mut [u64]) {
+    let (n, k) = (b.len(), q.len());
+    r.copy_from_slice(&a[..n]);
+    let mut above = a.get(n).copied().unwrap_or(0);
+    if k < ROWS {
+        for (i, &x) in q.iter().enumerate().take(n + 1) {
+            let (low, high) = b.split_at(n - i);
+            above = above.wrapping_sub(sub_mul(&mut r[i..], low, x));
+            if let [y, ..] = high {
+                above = above.wrapping_sub(x.wrapping_mul(*y));
+            }
+        }
+    } else {
+        in_room(n + k, |t| {
+            match k >= n {
+                true => mul::product_into(t, q, b),
+                false => mul::product_into(t, b, q),
+            }
+            let borrow = sub_from(r, &t[..n]);
+            above = above.wrapping_sub(t[n]).wrapping_sub(borrow.into());
+        })
+    }
+    if above != 0 {
+        cold_path();
+        add_to(r, b);
+        sub_from(q, &[1]);
+    }
+}
+
+/// Whether a remainder by a divisor of `n` limbs is what a quotient of `k` leaves that's found from the highest limbs: then neither number is shifted.
+fn is_short(n: usize, k: usize) -> bool {
+    k.saturating_mul(k) < 2 * n
+}
+
+/// The quotient of `a` by a `b` of two limbs or more into `q`, as long as [`digits`] says, and the remainder into `r`, as long as `b`.
+fn both(q: &mut [u64], r: &mut [u64], a: &[u64], b: &[u64]) {
+    let (n, k) = (b.len(), q.len());
+    if is_short(n, k) {
+        estimate(q, a, b);
+        return leave(r, a, b, q);
+    }
+    in_room(2 * n + k + scratch(n, k), |room| {
+        let (d, room) = room.split_at_mut(n);
+        let (u, t) = room.split_at_mut(n + k);
+        let s = b[n - 1].leading_zeros();
+        shifted(d, b, 0, s);
+        shifted(u, a, 0, s);
+        divide(u, d, t);
+        q.copy_from_slice(&u[n..]);
+        shr_into(r, &u[..n], s);
+    })
+}
+
 /// The quotient and the remainder of `a` by a `b` above 0.
 pub fn divrem_mag(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
     let (mut q, mut r) = (vec![0; div_room(a, b)], vec![0; a.len().min(b.len())]);
@@ -262,7 +613,10 @@ pub fn div_mag_into(a: &[u64], b: &[u64], q: &mut [u64]) -> usize {
             by_two(|i| a[i], n, k, two(d1, d0), |i, x| q[i] = x);
         }
         _ => {
-            put(&divrem_long(a, b).0, q);
+            if !estimate(q, a, b) {
+                cold_path();
+                in_room(b.len(), |r| leave(r, a, b, q));
+            }
         }
     }
     norm(q).len()
@@ -283,9 +637,7 @@ pub fn rem_mag_into(a: &[u64], b: &[u64], r: &mut [u64]) -> usize {
             let rest = by_two(|i| a[i], n, k, two(d1, d0), |_, _| {});
             (r[0], r[1]) = (rest as u64, (rest >> 64) as u64);
         }
-        _ => {
-            put(&divrem_long(a, b).1, r);
-        }
+        _ => in_room(k, |q| both(q, r, a, b)),
     }
     norm(r).len()
 }
@@ -304,251 +656,65 @@ pub fn divrem_mag_into(a: &[u64], b: &[u64], q: &mut [u64], r: &mut [u64]) -> (u
             let rest = by_two(|i| a[i], n, k, two(d1, d0), |i, x| q[i] = x);
             (r[0], r[1]) = (rest as u64, (rest >> 64) as u64);
         }
-        _ => {
-            let (quotient, rest) = divrem_long(a, b);
-            put(&quotient, q);
-            put(&rest, r);
-        }
+        _ => both(q, r, a, b),
     }
     (norm(q).len(), norm(r).len())
 }
 
-/// Puts `a` into `out`, which is as long or longer.
-fn put(a: &[u64], out: &mut [u64]) {
-    out[..a.len()].copy_from_slice(a);
-}
-
-/// `(⌊a / b⌋, a mod b)` for a `b` of three limbs or more. Short divisors and short quotients divide by Knuth's
-/// algorithm D ([`divrem_school`]); long ones by Burnikel and Ziegler's recursive division over
-/// [`mul_mag`] ([`divrem_large`]), subquadratic as GMP's `mpz_tdiv_qr` is in Lean.
-fn divrem_long(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
-    if cmp_mag(a, b) == Ord::Less {
-        return (Vec::new(), a.to_vec());
-    }
-    if subquadratic(a.len(), b.len()) {
-        return divrem_large(a, b);
-    }
-    divrem_school(a, b)
-}
-
-/// Knuth's algorithm D for `a ≥ b` and a divisor of two limbs or more. Returns (quotient,
-/// remainder).
-fn divrem_school(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
-    debug_assert!(b.len() >= 2 && cmp_mag(a, b) != Ord::Less);
-    let n = b.len();
-    let s = b[n - 1].leading_zeros();
-    // both shifted for the divisor's top bit to be set, a short divisor without an allocation
-    let (mut short, mut long) = ([0; BZ_THRESHOLD], Vec::new());
-    let shifted: &mut [u64] = match short.get_mut(..n) {
-        Some(b) => b,
-        None => {
-            long.resize(n, 0);
-            &mut long
-        }
-    };
-    shl_into(shifted, b, s);
-    let b = &*shifted;
-    let mut u = vec![0; a.len() + 1];
-    u[a.len()] = shl_into(&mut u[..a.len()], a, s);
-    let m = u.len() - n;
-    let mut q = vec![0u64; m];
-    let btop = b[n - 1];
-    let bnext = b[n - 2];
-    let v = reciprocal(btop);
-    for j in (0..m).rev() {
-        let (u2, u1, u0) = (u[j + n], u[j + n - 1], u[j + n - 2]);
-        // D3: q̂ from the top two limbs (`u2 <= btop`), corrected by the next divisor limb
-        let (mut qhat, mut rhat) = if u2 >= btop {
-            (u64::MAX, u1 as u128 + btop as u128)
-        } else {
-            let (q, r) = div_2by1(u2, u1, btop, v);
-            (q, r as u128)
-        };
-        while rhat < 1u128 << 64 && qhat as u128 * bnext as u128 > ((rhat << 64) | u0 as u128) {
-            qhat -= 1;
-            rhat += btop as u128;
-        }
-        // D4: u[j..=j+n] -= q̂ · b
-        let above = mul::sub_mul(&mut u[j..j + n], b, qhat);
-        if u2 < above {
-            // D6: add back
-            qhat -= 1;
-            add_to(&mut u[j..j + n], b);
-        }
-        // (what is left is below `b`: no limb above it)
-        q[j] = qhat;
-    }
-    trim(&mut q);
-    u.truncate(n);
-    let mut above = 0;
-    if s > 0 {
-        for x in u.iter_mut().rev() {
-            (*x, above) = (*x >> s | above, *x << (64 - s));
-        }
-    }
-    trim(&mut u);
-    (q, u)
-}
-
-/// Divisors and quotients below this many limbs divide by Knuth's algorithm D, which is faster at
-/// those sizes; it is also the recursion's base case.
-pub(super) const BZ_THRESHOLD: usize = 56;
-
-/// Whether [`divrem_large`] divides an `m`-limb dividend by an `n`-limb divisor (`m ≥ n`).
-pub(super) fn subquadratic(m: usize, n: usize) -> bool {
-    n >= BZ_THRESHOLD && m - n + 1 >= BZ_THRESHOLD
-}
-
-/// `⌊a / β^lo⌋ mod β^(hi − lo)`: limbs `lo..hi` of `a` (none past its end), without leading zeros.
-fn limbs(a: &[u64], lo: usize, hi: usize) -> &[u64] {
-    let hi = hi.min(a.len());
-    if lo >= hi {
-        return &[];
-    }
-    norm(&a[lo..hi])
-}
-
-/// `hi · β^k + lo` for `lo < β^k`.
-fn join(hi: &[u64], k: usize, lo: &[u64]) -> Vec<u64> {
-    debug_assert!(lo.len() <= k);
-    if hi.is_empty() {
-        return lo.to_vec();
-    }
-    let mut r = Vec::with_capacity(k + hi.len());
-    r.extend_from_slice(lo);
-    r.resize(k, 0);
-    r.extend_from_slice(hi);
-    r
-}
-
-/// `(⌊a / b⌋, a mod b)` for `a ≥ b` of [`subquadratic`] sizes.
-pub(super) fn divrem_large(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
-    if a.len() - b.len() + 1 < b.len() {
-        divrem_short_quotient(a, b)
-    } else {
-        divrem_blocks(a, b)
-    }
-}
-
-/// The paper's `RecursiveDivision` (§3) for a quotient of at least as many limbs as `b`: `b` is
-/// shifted to `nb` limbs with its top bit set, where `nb = j · 2^k ≥ len(b)` halves `k` times
-/// down to the base case (`j ≤ BZ_THRESHOLD`); `a` is shifted alike and cut into `t` blocks of
-/// `nb` limbs, the top one below `b`, which are divided from the top, two blocks by one.
-fn divrem_blocks(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
-    let n = b.len();
-    let m = (n / BZ_THRESHOLD + 1).next_power_of_two();
-    let nb = n.div_ceil(m) * m;
-    let sigma = nb * 64 - bit_length(b);
-    let b = shl_mag(b, sigma);
-    debug_assert!(b.len() == nb && b[nb - 1] >> 63 == 1);
-    let a = shl_mag(a, sigma);
-    // room for `a` and one more bit, so that the top block is below `b` (at least β^nb / 2)
-    let t = ((bit_length(&a) + nb * 64) / (nb * 64)).max(2);
-    let mut q = vec![0u64; (t - 1) * nb];
-    let mut z = limbs(&a, (t - 2) * nb, t * nb).to_vec();
-    let mut i = t - 2;
-    loop {
-        // z = [r, block i] with r below b: z < β^nb · b
-        let (qi, ri) = div_2n_1n(&z, &b, nb);
-        q[i * nb..i * nb + qi.len()].copy_from_slice(&qi);
-        if i == 0 {
-            trim(&mut q);
-            return (q, shr_mag(&ri, sigma));
-        }
-        i -= 1;
-        z = join(&ri, nb, limbs(&a, i * nb, (i + 1) * nb));
-    }
-}
-
-/// `(⌊a / b⌋, a mod b)` for `b` of `n` limbs with its top bit set and `a < β^n · b` (the paper's
-/// Algorithm 1, `RecursiveDivision2n1n`): the quotient's high and low halves, each by a
-/// three-halves-by-two division.
-fn div_2n_1n(a: &[u64], b: &[u64], n: usize) -> (Vec<u64>, Vec<u64>) {
-    debug_assert!(b.len() == n && b[n - 1] >> 63 == 1);
-    if n % 2 == 1 || n < BZ_THRESHOLD {
-        return if cmp_mag(a, b) == Ord::Less {
-            (Vec::new(), a.to_vec())
-        } else {
-            divrem_school(a, b)
-        };
-    }
-    let h = n / 2;
-    // a = [a1, a2, a3, a4] in h-limb digits: [a1, a2, a3] = q1·b + r1, then [r1, a4] = q0·b + r
-    let (q1, r1) = div_3n_2n(limbs(a, h, a.len()), b, h);
-    let (q0, r) = div_3n_2n(&join(&r1, h, limbs(a, 0, h)), b, h);
-    (join(&q1, h, &q0), r)
-}
-
-/// `(⌊a / b⌋, a mod b)` for `b` of `2n` limbs with its top bit set and `a < β^n · b` (the paper's
-/// Algorithm 2, `RecursiveDivision3n2n`). With `a = [a1, a2, a3]` and `b = [b1, b2]` in `n`-limb
-/// digits, the quotient `q̂` of `[a1, a2]` by `b1` (at most `β^n − 1`) is at least `⌊a / b⌋` and
-/// at most two above it (Lemma 2, `b` normalized): `a − q̂·b`, computed as
-/// `[r1, a3] − q̂·b2` with `r1 = [a1, a2] − q̂·b1`, is brought into `[0, b)` by adding `b`.
-fn div_3n_2n(a: &[u64], b: &[u64], n: usize) -> (Vec<u64>, Vec<u64>) {
-    debug_assert!(b.len() == 2 * n);
-    let (b2, b1) = (norm(&b[..n]), &b[n..]);
-    // a < β^n · b puts a1 at or below b1
-    let (mut q, r1) = if cmp_mag(limbs(a, 2 * n, a.len()), b1) == Ord::Less {
-        div_2n_1n(limbs(a, n, a.len()), b1, n)
-    } else {
-        // a1 = b1: q̂ = β^n − 1 and [a1, a2] − q̂·b1 = a2 + b1
-        (vec![u64::MAX; n], add_mag(limbs(a, n, 2 * n), b1))
-    };
-    let d = mul_mag(&q, b2);
-    let mut r = join(&r1, n, limbs(a, 0, n));
-    let mut steps = 0;
-    while cmp_mag(&r, &d) == Ord::Less {
-        r = add_mag(&r, b);
-        q = sub_mag(&q, &[1]);
-        steps += 1;
-    }
-    debug_assert!(steps <= 2, "Lemma 2: q̂ is at most two above the quotient");
-    (q, sub_mag(&r, &d))
-}
-
-/// `(⌊a / b⌋, a mod b)` for a quotient of fewer limbs than `b`. With `b` shifted to have its top
-/// bit set and `k` the shifted quotient's limb bound, `q̂`, the quotient of `a`'s top `2k − 1` limbs
-/// by `b`'s top `k` limbs, is the quotient or one above it: with `a'`, `b'` those top limbs (`b'`
-/// at least `β^k / 2`, `a' / b'` below `2β^(k−1)`), `q̂ − a / b ≤ a'/b' − a'/(b' + 1) < 4 / β`.
-fn divrem_short_quotient(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
-    let s = b[b.len() - 1].leading_zeros() as usize;
-    let (a, b) = (shl_mag(a, s), shl_mag(b, s));
-    let (n, k) = (b.len(), a.len() - b.len() + 1);
-    let (q, r) = if k >= n {
-        // the shift added a limb to `a`
-        divrem_blocks(&a, &b)
-    } else {
-        let p = n - k;
-        let mut q = divrem_mag(&a[p..], &b[p..]).0;
-        let mut qb = mul_mag(&q, &b);
-        let mut steps = 0;
-        while cmp_mag(&qb, &a) == Ord::Greater {
-            qb = sub_mag(&qb, &b);
-            q = sub_mag(&q, &[1]);
-            steps += 1;
-        }
-        debug_assert!(steps <= 1, "the top limbs' quotient is at most one above");
-        let r = sub_mag(&a, &qb);
-        (q, r)
-    };
-    (q, shr_mag(&r, s))
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::{add_mag, mul_mag, sub_mag};
     use super::*;
     use crate::random::Random;
 
-    /// spec 010 FR2: the Algorithm D refinements (limb borrow chains) and the single-limb path keep `a = q·b + r` with `r < b`.
+    /// A magnitude of exactly `len` limbs (top limb nonzero), random or with runs of
+    /// all-ones and zero limbs, which reach the corner cases of the quotient estimates.
+    fn some_mag(r: &mut Random, len: usize) -> Vec<u64> {
+        let style = r.bits() % 4;
+        let mut v: Vec<u64> = (0..len)
+            .map(|_| match (style, r.bits() % 8) {
+                (0, _) => r.bits(),
+                (1, 0..=5) => u64::MAX,
+                (2, 0..=3) => 0,
+                (_, 0) => 0,
+                (_, 1) => u64::MAX,
+                (_, 2) => 1u64 << (r.bits() % 64),
+                _ => r.bits(),
+            })
+            .collect();
+        if len > 0 {
+            // a top limb with any number of leading zeros
+            let top = r.bits() >> (r.bits() % 64);
+            v[len - 1] = top.max(1);
+        }
+        v
+    }
+
+    /// Three functions of `a` and `b`: the quotient alone, the remainder alone and both are the same numbers, and those that make `a`.
+    fn check(a: &[u64], b: &[u64]) {
+        let what = || format!("{} by {} limbs", a.len(), b.len());
+        let (q, r) = divrem_mag(a, b);
+        assert_eq!(cmp_mag(&r, b), Ord::Less, "{}", what());
+        assert!(add_mag(&mul_mag(&q, b), &r) == a, "{}", what());
+        let mut alone = vec![0; div_room(a, b)];
+        let n = div_mag_into(a, b, &mut alone);
+        assert!(alone[..n] == q, "{}: the quotient", what());
+        let mut alone = vec![0; a.len().min(b.len())];
+        let n = rem_mag_into(a, b, &mut alone);
+        assert!(alone[..n] == r, "{}: the remainder", what());
+    }
+
+    /// spec 010 FR2: `a = q·b + r` with `r < b` for numbers of every length to 40 limbs, quotients and divisors of every length to 20 that is.
     #[test]
     fn divrem_identity() {
         let mut rng = Random::new(0x9e3779b97f4a7c15);
-        for _ in 0..4000 {
-            let (n, m) = (1 + rng.below(24), 1 + rng.below(12));
-            let (a, b) = (some_mag(&mut rng, n), some_mag(&mut rng, m));
-            let (q, r) = divrem_mag(&a, &b);
-            assert_eq!(cmp_mag(&r, &b), Ord::Less, "remainder below divisor");
-            assert_eq!(add_mag(&mul_mag(&q, &b), &r), a, "a = q·b + r");
+        for _ in 0..40 {
+            for n in 1..=20 {
+                for k in 0..=20 {
+                    let (a, b) = (some_mag(&mut rng, n + k), some_mag(&mut rng, n));
+                    check(&a, &b);
+                }
+            }
         }
     }
 
@@ -581,139 +747,102 @@ mod tests {
         }
     }
 
-    /// A magnitude of exactly `len` limbs (top limb nonzero), random or with runs of
-    /// all-ones and zero limbs, which reach the corner cases of the quotient estimates.
-    fn some_mag(r: &mut Random, len: usize) -> Vec<u64> {
-        let style = r.bits() % 4;
-        let mut v: Vec<u64> = (0..len)
-            .map(|_| match (style, r.bits() % 8) {
-                (0, _) => r.bits(),
-                (1, 0..=5) => u64::MAX,
-                (2, 0..=3) => 0,
-                (_, 0) => 0,
-                (_, 1) => u64::MAX,
-                (_, 2) => 1u64 << (r.bits() % 64),
-                _ => r.bits(),
-            })
-            .collect();
-        if len > 0 {
-            // a top limb with any number of leading zeros
-            let top = r.bits() >> (r.bits() % 64);
-            v[len - 1] = top.max(1);
-        }
-        v
-    }
-
-    fn check(a: &[u64], b: &[u64]) {
-        let expected = if cmp_mag(a, b) == Ord::Less {
-            (Vec::new(), a.to_vec())
-        } else {
-            divrem_school(a, b)
-        };
-        assert_eq!(
-            divrem_mag(a, b),
-            expected,
-            "{} by {} limbs",
-            a.len(),
-            b.len()
-        );
-    }
-
-    /// spec 010 FR2: both recursive paths (long and short quotients) give algorithm D's quotient
-    /// and remainder, at and around the threshold, the block size and its halvings.
+    /// spec 010 FR2: at and around the lengths where another way begins, and at some beyond, for each length of the quotient and of the divisor.
     #[test]
-    fn recursive_division_matches_schoolbook() {
+    fn long_quotients_and_long_divisors() {
         let mut rng = Random::new(0x243f6a8885a308d3);
-        for &n in &[55, 56, 57, 64, 111, 112, 113, 128, 192, 193, 300, 513] {
-            for &extra in &[0, 1, 54, 55, 56, 57, 100, 255, 256, 600] {
-                for _ in 0..3 {
-                    let b = some_mag(&mut rng, n);
-                    let a = some_mag(&mut rng, n + extra);
+        let h = HALVES;
+        let mut lengths = vec![2, 3, 5, 9, 30, 150, 301];
+        lengths.extend([
+            h - 1,
+            h,
+            h + 1,
+            2 * h - 1,
+            2 * h,
+            2 * h + 1,
+            4 * h,
+            4 * h + 1,
+        ]);
+        for &n in &lengths {
+            for &k in &lengths {
+                for _ in 0..6 {
+                    let (a, b) = (some_mag(&mut rng, n + k), some_mag(&mut rng, n));
                     check(&a, &b);
                 }
             }
-            for _ in 0..4 {
-                let b = some_mag(&mut rng, n);
-                let len = n + n / 2 + rng.below(3 * n);
-                let a = some_mag(&mut rng, len);
-                check(&a, &b);
-            }
         }
     }
 
-    /// spec 010 FR2: dividends built as `q·b + r` divide back into `q` and `r`, for sizes where
-    /// algorithm D would be slow, and for the extreme quotients and remainders (`β^k − 1`,
-    /// `b − 1`, all-ones divisors) that take the estimates' `a1 = b1` and correction branches.
+    /// spec 010 FR2: numbers made as `q·b + r` for the remainders 0, 1, `b - 1` and any other, and for quotients and divisors of all ones, powers of `β` and
+    /// numbers beside them: the estimates of a quotient's limbs are too large there, or the largest ones.
     #[test]
-    fn recursive_division_recovers_quotient_and_remainder() {
+    fn numbers_beside_multiples() {
         let mut rng = Random::new(0x13198a2e03707344);
-        let mut cases: Vec<(Vec<u64>, Vec<u64>, Vec<u64>)> = Vec::new();
-        for &(qn, n) in &[
-            (56, 56),
-            (96, 96),
-            (97, 191),
-            (700, 900),
-            (1500, 1100),
-            (3000, 2000),
-            (2100, 4100),
-            (100, 2500),
-        ] {
-            for _ in 0..2 {
-                let b = some_mag(&mut rng, n);
-                let q = some_mag(&mut rng, qn);
-                // fewer limbs than b: below it
-                let len = rng.below(n);
-                let r = some_mag(&mut rng, len);
-                cases.push((q, b, r));
+        let ones = |n: usize| vec![u64::MAX; n];
+        let power = |n: usize| [vec![0; n - 1], vec![1]].concat();
+        let mut lengths = vec![1, 2, 3, 4, 5, 6, 7, 8, 13, 100, 257];
+        lengths.extend([HALVES - 1, HALVES, HALVES + 1, 2 * HALVES + 1]);
+        lengths.extend([CUTS, 2 * CUTS + 3]);
+        for &n in &lengths {
+            for &k in &lengths {
+                let one = [1];
+                let numbers = |rng: &mut Random, n: usize| {
+                    let less = sub_mag(&ones(n), &one);
+                    let half = [vec![0; n - 1], vec![1 << 63]].concat();
+                    let more = add_mag(&half, &one);
+                    [
+                        ones(n),
+                        less,
+                        power(n),
+                        add_mag(&power(n), &one),
+                        half,
+                        more,
+                        some_mag(rng, n),
+                    ]
+                };
+                for b in numbers(&mut rng, n) {
+                    for q in numbers(&mut rng, k) {
+                        let (q, b) = (norm(&q), norm(&b));
+                        if q.is_empty() || b.is_empty() {
+                            continue;
+                        }
+                        let product = mul_mag(q, b);
+                        let len = rng.below(n);
+                        let less = sub_mag(b, &one);
+                        for r in [&[], &one[..], &less, &some_mag(&mut rng, len)] {
+                            if cmp_mag(r, b) == Ord::Less {
+                                check(&add_mag(&product, r), b);
+                            }
+                        }
+                    }
+                }
             }
-            let ones = |k: usize| vec![u64::MAX; k];
-            let b = ones(n);
-            let b1 = sub_mag(&b, &[1]);
-            cases.push((ones(qn), b.clone(), b1.clone()));
-            cases.push((ones(qn), some_mag(&mut rng, n), Vec::new()));
-            let mut top = vec![0u64; n];
-            top[n - 1] = 1;
-            cases.push((ones(qn), top.clone(), sub_mag(&top, &[1])));
-            cases.push((some_mag(&mut rng, qn), top, vec![7]));
-        }
-        for (q, b, r) in cases {
-            let r = if cmp_mag(&r, &b) == Ord::Less {
-                r
-            } else {
-                sub_mag(&b, &[1])
-            };
-            let a = add_mag(&mul_mag(&q, &b), &r);
-            let (q2, r2) = divrem_mag(&a, &b);
-            assert!(q2 == q && r2 == r, "{} by {} limbs", a.len(), b.len());
         }
     }
 
-    /// spec 010 FR2: the three-halves-by-two step's `a1 = b1` branch (`q̂ = β^n − 1`) and its
-    /// corrections give algorithm D's quotient and remainder.
+    /// spec 010 FR2: a division in place, for divisors of every length and quotients of every length, none and those with a 1 above their limbs among them.
     #[test]
-    fn three_halves_by_two_with_equal_top_digits() {
-        let n = 96;
-        let b = vec![u64::MAX; 2 * n];
-        // a = b·β^n − 1: a1 = b1, quotient β^n − 1, remainder b − 1
-        let a = sub_mag(&join(&b, n, &[]), &[1]);
-        assert_eq!(div_3n_2n(&a, &b, n), (vec![u64::MAX; n], sub_mag(&b, &[1])));
-        let mut rng = Random::new(0xa4093822299f31d0);
-        for _ in 0..200 {
-            let mut b = some_mag(&mut rng, 2 * n);
-            b[2 * n - 1] |= 1 << 63;
-            // a = [b1, a2, a3] with a2 < b2, so that a < β^n · b
-            let b2 = norm(&b[..n]).to_vec();
-            if b2.is_empty() {
-                continue;
+    fn divisions_in_place() {
+        let mut rng = Random::new(0x082efa98ec4e6c89);
+        for case in 0..3000 {
+            let length = |rng: &mut Random| match rng.below(8) {
+                0 => rng.below(4 * HALVES),
+                1 => rng.below(3),
+                _ => rng.below(12),
+            };
+            let (n, k) = (length(&mut rng) + 1, length(&mut rng));
+            let (mut u, mut d) = (some_mag(&mut rng, n + k), some_mag(&mut rng, n));
+            d[n - 1] |= 1 << 63;
+            if case % 5 == 0 {
+                u[k..].copy_from_slice(&d);
             }
-            let len = rng.below(b2.len() + 1);
-            let mut a2 = some_mag(&mut rng, len);
-            if cmp_mag(&a2, &b2) != Ord::Less {
-                a2 = sub_mag(&b2, &[1]);
-            }
-            let a3 = some_mag(&mut rng, n);
-            let a = join(&join(&b[n..], n, &a2), n, norm(&a3));
-            assert_eq!(div_3n_2n(&a, &b, n), divrem_school(&a, &b));
+            let number = u.clone();
+            let above = divide(&mut u, &d, &mut vec![0; scratch(n, k)]);
+            let (r, q) = u.split_at(n);
+            let q = [q, &[u64::from(above)]].concat();
+            assert_eq!(cmp_mag(norm(r), &d), Ord::Less);
+            let product = mul_mag(norm(&q), &d);
+            assert!(add_mag(&product, norm(r)) == norm(&number), "{n} and {k}");
         }
     }
 

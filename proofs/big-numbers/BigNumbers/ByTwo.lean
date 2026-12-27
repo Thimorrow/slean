@@ -12,9 +12,9 @@ Computers 60, 2011, Algorithms 5 and 6), by which every limb of a longer divisio
 | `reciprocal3by2` | `engines/slean-base/src/mag/div.rs` `reciprocal_3by2` | `e5e8ea40` |
 | `div3by2` | `engines/slean-base/src/mag/div.rs` `div_3by2` | `1d7c7254` |
 | `twoLoop`, `byTwo` | `engines/slean-base/src/mag/div.rs` `by_two` | `2b1bcf69` |
-| `divMag` | `engines/slean-base/src/mag/div.rs` `div_mag_into` | `78c5b727` |
-| `divMag` | `engines/slean-base/src/mag/div.rs` `rem_mag_into` | `294917c6` |
-| `divMag` | `engines/slean-base/src/mag/div.rs` `divrem_mag_into` | `857c9ae5` |
+| `divMag` | `engines/slean-base/src/mag/div.rs` `div_mag_into` | `51fa8617` |
+| `divMag` | `engines/slean-base/src/mag/div.rs` `rem_mag_into` | `f693963b` |
+| `divMag` | `engines/slean-base/src/mag/div.rs` `divrem_mag_into` | `bc4886ba` |
 | `divMag` | `engines/slean-base/src/mag/div.rs` `divrem_mag` | `dd3912fc` |
 -/
 

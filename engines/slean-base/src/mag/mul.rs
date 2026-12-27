@@ -50,20 +50,6 @@ pub(super) fn add_mul<const W: usize>(r: &mut [u64], a: &[u64], x: &[u64; W]) ->
     above
 }
 
-/// `r -= a·x`, for an `r` as long as `a`: what is to be taken from the limb above it.
-#[inline(always)]
-pub(super) fn sub_mul(r: &mut [u64], a: &[u64], x: u64) -> u64 {
-    let mut above = 0;
-    for (r, &a) in r.iter_mut().zip(a) {
-        let (low, high) = a.carrying_mul(x, 0);
-        let (rest, one) = r.overflowing_sub(low);
-        let two;
-        (*r, two) = rest.overflowing_sub(above);
-        above = high + u64::from(one) + u64::from(two);
-    }
-    above
-}
-
 /// `r = |a - b|` of the length of `r`, that of `a`, for a `b` no longer: whether `a` is below `b`.
 fn distance(r: &mut [u64], a: &[u64], b: &[u64]) -> bool {
     let below = difference(r, a, b);

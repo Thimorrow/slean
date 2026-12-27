@@ -93,9 +93,17 @@ def ofBits (op : String) (w : Nat) (a : String) (b r : String) : IO Bool := do
   | "nat digits" => return toDigits w n == some r.toList && Nat.toDigits w n == r.toList
   | _ => throw (.userError s!"no operation: {op}")
 
-/-- The quotient and the remainder, by three limbs and more as Lean defines them. -/
-def divided (a b : List Nat) : List Nat × List Nat :=
-  divMag 64 (fun a b => (limbsOf β (value β a / value β b), limbsOf β (value β a % value β b))) a b
+/-- A product as Lean defines it, in as many limbs as both numbers have together. -/
+def product (a b : List Nat) : List Nat :=
+  let r := limbsOf β (value β a * value β b)
+  r ++ List.replicate (a.length + b.length - r.length) 0
+
+/-- The quotient, found alone, or the remainder; the lengths at which another way begins are those of the code. -/
+def divided (rest : Bool) (a b : List Nat) : List Nat :=
+  let ways : Ways := ⟨160, 12, fun n k => k * k < 2 * n⟩
+  let f := fun u d => divideBy β (fun n k => n < 48 || k < 12) product (inverse β d) 64 u d
+  let r := divMag 64 (fun a b => if rest then ([], (both 64 ways f product a b).1) else (quotient 64 ways f product a b, [])) a b
+  if rest then r.2 else r.1
 
 /-- Whether the answer `r` is what's proved, and what Lean defines. -/
 def right (op a b r : String) : IO Bool := do
@@ -123,10 +131,10 @@ def right (op a b r : String) : IO Bool := do
     return (bit 64 a i).toNat == r && ((value β a).testBit i).toNat == r
   | "div" => two (fun a b => match log2Exact 64 b with
       | some k => shrMag 64 a k
-      | none => (divided a b).1) (· / ·)
+      | none => divided false a b) (· / ·)
   | "mod" => two (fun a b => match log2Exact 64 b with
       | some k => lowMag 64 a k
-      | none => (divided a b).2) (· % ·)
+      | none => divided true a b) (· % ·)
   | "pow" => by_count (fun a e => limbsOf β (powMag 64 a e)) (· ^ ·)
   | "sqrt" => do
     let (a, r) := (← limbs! a, ← limbs! r)
