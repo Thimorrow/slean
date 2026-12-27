@@ -65,6 +65,7 @@ mod one_limit;
 mod own_directories;
 mod own_libraries;
 mod own_process;
+mod own_stacks;
 mod read_together;
 #[cfg(target_os = "linux")]
 mod reads_of_the_world;
@@ -7980,6 +7981,20 @@ fn step_157(check: &Check) -> Result<(), String> {
     Ok(())
 }
 
+/// Step 167 of [`run`].
+fn step_167(check: &Check) -> Result<(), String> {
+    // 167. Modules whose threads have smaller stacks than the build's (spec 044 FR57): see [`own_stacks`].
+    let dir = check.scratch.join("own-stacks");
+    let wrong = own_stacks::wrong(&dir, &check.lake, check.native_env()[0])?;
+    check.step(
+        167,
+        "a module's `lean` has the stacks that it's told, and nobody else has (spec 044 FR57)",
+        wrong.is_empty(),
+        wrong.join("\n"),
+    );
+    Ok(())
+}
+
 /// Step 158 of [`run`].
 #[cfg(unix)]
 fn step_158(check: &Check) -> Result<(), String> {
@@ -8609,6 +8624,7 @@ const STEPS: &[Step] = &[
     (140, step_140),
     (141, step_141),
     (142, step_142),
+    (167, step_167),
     #[cfg(unix)]
     (143, step_143),
     (145, step_145),

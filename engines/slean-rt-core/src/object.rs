@@ -201,6 +201,10 @@ pub extern "C-unwind" fn lean_set_exit_on_panic(flag: bool) {
 #[abi(frame)]
 pub fn lean_internal_set_exit_on_panic(exit: u8) {
     crate::observe::outside();
+    // (a panic of any run would end all that share its process)
+    if crate::runs::own_process("an exit on panic", "ends on a panic").is_err() {
+        return;
+    }
     EXIT_ON_PANIC.store(exit != 0, Ordering::Relaxed);
 }
 

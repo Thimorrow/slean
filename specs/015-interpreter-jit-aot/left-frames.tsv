@@ -38,6 +38,7 @@ slean-base	panic	SHELL	thread-local	thread	a count, a statistic, or what holds f
 slean-base	panic	SINK	thread-local	thread	a count, a statistic, or what holds for the whole thread
 slean-base	printed	NOTED	thread-local	noted	put back
 slean-base	scoped	IF_LEFT	thread-local	undone	the list of what is to be done itself
+slean-base	stack	END	thread-local	undone	a second stack's own, put back by `second_stack::evaluate`
 slean-base	stack	LOW	thread-local	undone	a second stack's own, put back by `second_stack::evaluate`
 slean-base	sync	HELD	thread-local	refused	what the thread holds or lends: compared with where the evaluation began
 slean-base	sync	SCOPE_AT	thread-local	refused	what the thread holds or lends: compared with where the evaluation began
@@ -261,6 +262,7 @@ slean-rt-core	alloc	MADE	thread-local	thread	a count, a statistic, or what holds
 slean-rt-core	alloc	TLS	thread-local	thread	a count, a statistic, or what holds for the whole thread
 slean-rt-core	init	INTERRUPT_HEARTBEAT	thread-local	thread	a count, a statistic, or what holds for the whole thread
 slean-rt-core	object	THREAD	thread-local	thread	a count, a statistic, or what holds for the whole thread
+slean-rt-core	init	ASKED_BY	thread-local	thread	a count, a statistic, or what holds for the whole thread
 slean-rt-core	init	LEAN_STACK	thread-local	thread	a count, a statistic, or what holds for the whole thread
 slean-rt-core	init	THREAD_FINALIZERS	thread-local	thread	a count, a statistic, or what holds for the whole thread
 slean-rt-core	init::check_memory	CALLS	thread-local	thread	a count, a statistic, or what holds for the whole thread

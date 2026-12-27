@@ -2152,18 +2152,18 @@ impl TaskManager {
         // that thread's.
         unsafe {
             self.st().num_dedicated_workers += 1;
-            let ready = ready.clone();
+            let its = ready.clone();
             let run = move || {
-                let ready = ready;
-                self.run_task(&mut Lock::free(self), ready);
+                let its = its;
+                self.run_task(&mut Lock::free(self), its);
                 // The thread's end (`thread_main` in thread.cpp), before shutdown may go on.
                 crate::init::lean_finalize_thread();
                 let _lock = Lock::new(self);
                 self.st().num_dedicated_workers -= 1;
                 self.dedicated_finished_cv.notify_all();
             };
-            let started =
-                crate::init::spawn_or_wait(Some(DEDICATED_S_NAME), None, run, false).is_ok();
+            let of = ready.session.as_deref();
+            let started = crate::init::spawn_for_a_task_of(of, DEDICATED_S_NAME, run).is_ok();
             if !started {
                 self.st().num_dedicated_workers -= 1;
             }

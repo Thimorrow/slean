@@ -33,8 +33,8 @@ thread_local! {
 pub(crate) fn note_stack() {
     let here = 0u8;
     STACK.set(Stack {
-        low: slean_base::stack::low(),
-        said: slean_base::stack::noted_low().is_some(),
+        low: slean_base::stack::end(),
+        said: slean_base::stack::noted_end().is_some(),
         first: (&raw const here).addr().max(STACK.get().first),
     });
 }
@@ -182,8 +182,8 @@ fn stack_that_ends_at(addr: usize) -> Option<usize> {
         Ok(on) if on.low != 0 => (on.low, on.said),
         // (a thread that nobody noted: asked for it now, the system may allocate, and it is all there is)
         _ => {
-            let low = slean_base::stack::low();
-            (low, slean_base::stack::noted_low().is_some())
+            let low = slean_base::stack::end();
+            (low, slean_base::stack::noted_end().is_some())
         }
     };
     // (Where nobody said it, the end is some frames above what is taken for it, and nothing but the guard faults between
