@@ -156,12 +156,19 @@ fn as_users_have_it(toolchain: PathBuf, copy: &Path) -> Result<PathBuf, String> 
 /// file system that doesn't tell of every change to a file, a copy in the new directory `copy`. (There each of the 96 imports checks its files
 /// again: with 32 threads slean took 0.98 of stock Lean's time so, and 0.82 with Mathlib on the disk that its toolchain lay on.)
 fn mathlib_as_users_have_it(mathlib: PathBuf, copy: &Path) -> Result<PathBuf, String> {
-    if crate::terms_check::tells(&mathlib.join(".lake")).unwrap_or(false) {
+    let tells = |dir: &Path| crate::terms_check::tells(&dir.join(".lake")).unwrap_or(false);
+    if tells(&mathlib) {
         return Ok(mathlib);
     }
     println!("small-modules-over-mathlib: Mathlib in {}", copy.display());
     slean_oracle::fetch::copy_tree(&mathlib, copy, &[])?;
-    Ok(copy.to_path_buf())
+    match tells(copy) {
+        true => Ok(copy.to_path_buf()),
+        false => Err(format!(
+            "{}: this machine has no disk that tells of every change to a file (ext4, XFS, btrfs) for Mathlib",
+            copy.display()
+        )),
+    }
 }
 
 /// Refuses slean's toolchain in the directory `toolchain` where it makes the types and values of its library at each import, as on a file
@@ -212,7 +219,7 @@ pub fn run_cmd(args: impl Iterator<Item = String>) -> Result<(), String> {
     reference.check_project(&mathlib)?;
     let older = given("older")?;
     let copies = crate::terms_check::disk_that_tells(None).unwrap_or(scratch.clone());
-    let copies = copies.join(format!("slean-small-modules-{}", std::process::id()));
+    let copies = crate::terms_check::own_directory(&copies, "small-modules");
     let slean = as_users_have_it(toolchain, &copies.join("toolchain"));
     let costs = slean.and_then(|slean| {
         let before = older.map(|older| as_users_have_it(older, &copies.join("before")));

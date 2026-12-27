@@ -79,7 +79,7 @@ pub fn run_cmd(args: impl Iterator<Item = String>) -> Result<(), String> {
         "terms-check: no directory here lies on a disk that tells of every change to a file (ext4, XFS, btrfs), which most users have: \
          give one by `--on DIR`, or run it on another machine",
     )?;
-    let dir = place.join(format!("slean-terms-check-{}", std::process::id()));
+    let dir = own_directory(&place, "terms-check");
     let ended = both(&toolchain, &dir);
     let _ = std::fs::remove_dir_all(&dir);
     ended
@@ -137,12 +137,29 @@ pub(crate) fn disk_that_tells(given: Option<PathBuf>) -> Option<PathBuf> {
     places.find(|dir| tells(dir).unwrap_or(false))
 }
 
+/// A new directory's name in `place` for what a run of the check `check` puts there. What an earlier run left there goes, if its process is gone and
+/// it's older than an hour, more than any run takes: one that was killed can't take its gigabytes with it.
+pub(crate) fn own_directory(place: &Path, check: &str) -> PathBuf {
+    let of = format!("slean-{check}-");
+    for left in std::fs::read_dir(place).into_iter().flatten().flatten() {
+        let name = left.file_name().to_string_lossy().into_owned();
+        let whose = name.strip_prefix(&of).and_then(|p| p.parse::<u32>().ok());
+        let age = left.metadata().and_then(|m| m.modified()).ok();
+        let old = age.and_then(|made| made.elapsed().ok()) > Some(Duration::from_secs(3600));
+        if old && whose.is_some_and(|pid| slean_base::mem::held_by(pid).is_none()) {
+            let _ = std::fs::remove_dir_all(left.path());
+        }
+    }
+    place.join(format!("{of}{}", std::process::id()))
+}
+
 /// Puts a copy of the toolchain at `from` into the new directory `to`, as it is once somebody has had it for a moment: a release's library is
 /// unpacked where it's first read, and of a file that was written just now nobody can say that it's done.
 pub(crate) fn install(from: &Path, to: &Path) -> Result<(), String> {
     crate::util::copy_tree(from, to)?;
-    let mut first = clean_env(Spec::new(to.join("bin/lean"), to));
-    first = first.arg("--slean-version");
+    // (with `--verbose` it reads the library, to say how)
+    let first = clean_env(Spec::new(to.join("bin/lean"), to));
+    let first = first.args(["--slean-version", "--verbose"]);
     let log = to.with_extension("first.log");
     slean_oracle::process::run_checked(&first, &log, "the copy's first run")?;
     std::thread::sleep(MOMENT);
@@ -279,7 +296,35 @@ fn run(
 
 #[cfg(test)]
 mod tests {
-    use super::ways;
+    use super::{own_directory, ways};
+
+    /// spec 004 FR92: what a killed run left goes with the next one, and nothing that somebody may still use.
+    #[cfg(unix)]
+    #[test]
+    fn a_killed_run_s_directory_goes_with_the_next_run() {
+        let place = std::env::temp_dir().join(format!("own-directory-{}", std::process::id()));
+        // (no system gives a process so high a number)
+        let left = |name: &str, hours: u64| {
+            let dir = place.join(name);
+            std::fs::create_dir_all(dir.join("mathlib4")).unwrap();
+            let then = std::time::SystemTime::now() - std::time::Duration::from_secs(hours * 3600);
+            let opened = std::fs::File::open(&dir).unwrap();
+            opened.set_modified(then).unwrap();
+            dir
+        };
+        let own = std::process::id();
+        let gone = left("slean-a-4000000000", 2);
+        let stays = [
+            left("slean-a-4000000001", 0),
+            left(&format!("slean-a-{own}"), 2),
+            left("slean-b-4000000000", 2),
+            left("slean-a-of-mine", 2),
+        ];
+        assert_eq!(own_directory(&place, "a"), stays[1]);
+        assert!(!gone.exists());
+        assert!(stays.iter().all(|d| d.join("mathlib4").is_dir()));
+        std::fs::remove_dir_all(&place).unwrap();
+    }
 
     /// spec 004 FR92: what a program's log has to say of the library's terms, on each kind of disk.
     #[test]
