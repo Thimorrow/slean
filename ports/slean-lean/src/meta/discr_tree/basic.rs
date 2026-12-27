@@ -79,6 +79,14 @@ use lean_types::lean::meta::discr_tree::types::{DiscrTree, Trie};
 
 type Child = lean_types::Prod<Key, Trie<Obj>>;
 
+/// The array without elements, one for all nodes: a constant in Lean's compiled code (`createNodes`' closed term), which costs neither memory nor a
+/// heartbeat there. (An array of its own for each key was a quarter of what the trees take up to Lean 4.35, whose nodes have two arrays each.)
+static NO_ELEMENTS: lean_obj::LeanLazy<LArray<Obj>> = lean_obj::LeanLazy::new(LArray::new);
+
+fn no_elements<T: Value>() -> LArray<T> {
+    LArray::from_obj(NO_ELEMENTS.get().as_obj().clone())
+}
+
 /// `k₁ == k₂` for keys (the derived `BEq Key`).
 fn key_beq(a: &Key, b: &Key) -> bool {
     use slean_rt::containers::Key as _;
@@ -92,7 +100,7 @@ fn create_nodes(keys: &LArray<Key>, v: &Obj, i: usize) -> Trie<Obj> {
     // shape decides which keys a lookup computes, as well as what it finds.
     {
         let mut t =
-            lean_types::compat::discr_trie_node(LArray::from_vec(vec![v.clone()]), LArray::new());
+            lean_types::compat::discr_trie_node(LArray::from_vec(vec![v.clone()]), no_elements());
         for j in (i..keys.len()).rev() {
             t = lean_types::compat::discr_trie_chain(
                 keys.get(j).cloned().unwrap_or_else(|| unreachable!()),
@@ -247,7 +255,7 @@ fn insert_aux(beq: Beq<'_>, keys: &LArray<Key>, v: &Obj, i: usize, t: Trie<Obj>)
                 let ki = keys.get(i).cloned().unwrap_or_else(|| unreachable!());
                 let x = || Child::new(ki.clone(), create_nodes(keys, v, i + 1));
                 let arr = bin_insert_m(LArray::from_vec(vec![Child::new(k, c)]), &ki, |_| x(), x);
-                discr_trie_node(LArray::new(), arr)
+                discr_trie_node(no_elements(), arr)
             } else {
                 discr_trie_node(
                     LArray::from_vec(vec![v.clone()]),

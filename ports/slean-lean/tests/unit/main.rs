@@ -48,6 +48,7 @@ mod env_session_registries;
 mod env_where_a_module_is;
 mod grind_pool_safety;
 mod kernel_codec;
+mod meta_discr_tree;
 mod meta_form;
 mod parser_safe_units;
 mod reuse_fast;
