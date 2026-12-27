@@ -18,10 +18,11 @@ by its odd part and its power of two; and several digits of the exponent are tak
 * **The digits of the exponent** (`power_right`), for any width, whatever numbers are multiplied: an odd power's place is in the table (`in_the_table`).
 * **A word** as a modulus (`word_right`), with the product that `div_2by1` is given (`word_fits`); and an even modulus (`even_right`).
 
-**What's taken as it says it is, and tested:** the longer products (`products_are_the_schoolbooks`: halves of a square, Karatsuba's, Toom's), a division
-(`divrem_identity`, `recursive_division_matches_schoolbook`), `div_2by1`, and sums, differences and shifts of limbs. That the Rust code is what stands
-here: by the table below, which `cargo xtask proof-check` holds against the code, and by `powers_modulo_are_by_definition`, which compares it with squares
-and divisions, for each kind of modulus at each length at which another way begins.
+**What's taken as it says it is, and tested:** the longer products (`products_are_the_schoolbooks`: halves of a square, Karatsuba's, Toom's) and a division by
+more than two limbs (`divrem_identity`, `recursive_division_matches_schoolbook`). `div_2by1`, a division by one limb or two, and sums, differences and
+shifts of limbs are proved in `proofs/big-numbers`. That the Rust code is what stands here: by the table below, which `cargo xtask proof-check` holds
+against the code, and by `powers_modulo_are_by_definition`, which compares it with squares and divisions, for each kind of modulus at each length at which
+another way begins.
 
 What chooses among the ways (the length `LONG`, `width`, the lengths that the compiler knows) can choose as it likes: `Way` has them all.
 

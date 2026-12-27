@@ -19,7 +19,10 @@ pub use bits::{
     low_mag_into, neg_low, not_low, ones_above, reverse_into, shl_low_into, sub_low_into,
     trailing_zeros,
 };
+use div::{div_2by1, div_limb, reciprocal};
+
 pub use decimal::{decimal_room, from_decimal, from_decimal_into, to_decimal, word_from_decimal};
+pub use div::{div_mag_into, div_room, divrem_mag, divrem_mag_into, rem_limb, rem_mag_into};
 pub use gcd::{gcd_mag, gcd_wide, gcd_words};
 pub use pow_mod::pow_mod_mag;
 pub use sqrt::{sqrt_mag, sqrt_mag_into};
@@ -273,161 +276,6 @@ pub fn mul_mag(a: &[u64], b: &[u64]) -> Vec<u64> {
     mul::product(a, b)
 }
 
-/// Divides by a single nonzero limb; returns (quotient, remainder).
-pub fn divrem_limb(a: &[u64], d: u64) -> (Vec<u64>, u64) {
-    let mut q = a.to_vec();
-    let r = div_limb(&mut q, d);
-    trim(&mut q);
-    (q, r)
-}
-
-/// Divides `a` by a nonzero limb; the remainder. The divisor is normalized so that each step is a
-/// [`div_2by1`] by its reciprocal.
-fn div_limb(a: &mut [u64], d: u64) -> u64 {
-    let s = d.leading_zeros();
-    let d = d << s;
-    let v = reciprocal(d);
-    // the limbs of `a << s`, top one first (it is below `d`, so its quotient limb is zero)
-    let mut r = match a.last() {
-        Some(top) if s > 0 => top >> (64 - s),
-        _ => 0,
-    };
-    for i in (0..a.len()).rev() {
-        let below = if s > 0 && i > 0 {
-            a[i - 1] >> (64 - s)
-        } else {
-            0
-        };
-        (a[i], r) = div_2by1(r, a[i] << s | below, d, v);
-    }
-    r >> s
-}
-
-/// `a mod d` for a nonzero limb `d`: [`divrem_limb`]'s steps, without a quotient.
-pub fn rem_limb(a: &[u64], d: u64) -> u64 {
-    let s = d.leading_zeros();
-    let dn = d << s;
-    let v = reciprocal(dn);
-    let Some(&top) = a.last() else {
-        return 0;
-    };
-    // the limbs of `a << s`, top one first
-    if s == 0 {
-        let r = a
-            .iter()
-            .rev()
-            .fold(0, |r, &limb| div_2by1(r, limb, dn, v).1);
-        return r;
-    }
-    let (mut r, mut above) = (top >> (64 - s), top << s);
-    for &limb in a.iter().rev().skip(1) {
-        r = div_2by1(r, above | (limb >> (64 - s)), dn, v).1;
-        above = limb << s;
-    }
-    div_2by1(r, above, dn, v).1 >> s
-}
-
-/// `⌊(β² − 1) / d⌋ − β` for a normalized `d` (top bit set): the reciprocal [`div_2by1`] uses.
-fn reciprocal(d: u64) -> u64 {
-    // (`β² − 1 − β·d`, whose quotient fits a limb)
-    (((!d as u128) << 64 | u64::MAX as u128) / d as u128) as u64
-}
-
-/// `(⌊(u1·β + u0) / d⌋, (u1·β + u0) mod d)` for a normalized `d` and `u1 < d`, by the
-/// precomputed reciprocal `v` (Möller and Granlund, "Improved division by invariant integers",
-/// Algorithm 4): two multiplications instead of a 128-bit division.
-fn div_2by1(u1: u64, u0: u64, d: u64, v: u64) -> (u64, u64) {
-    let q = (v as u128 * u1 as u128).wrapping_add(((u1 as u128) << 64) | u0 as u128);
-    let mut q1 = ((q >> 64) as u64).wrapping_add(1);
-    let q0 = q as u64;
-    let mut r = u0.wrapping_sub(q1.wrapping_mul(d));
-    if r > q0 {
-        q1 = q1.wrapping_sub(1);
-        r = r.wrapping_add(d);
-    }
-    if r >= d {
-        q1 += 1;
-        r -= d;
-    }
-    (q1, r)
-}
-
-/// `(⌊a / b⌋, a mod b)`; `b` nonzero. Short divisors and short quotients divide by Knuth's
-/// algorithm D ([`divrem_school`]); long ones by Burnikel and Ziegler's recursive division over
-/// [`mul_mag`] ([`div`]), subquadratic as GMP's `mpz_tdiv_qr` is in Lean.
-pub fn divrem_mag(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
-    if cmp_mag(a, b) == Ord::Less {
-        return (Vec::new(), a.to_vec());
-    }
-    if b.len() == 1 {
-        let (q, r) = divrem_limb(a, b[0]);
-        return (q, if r == 0 { Vec::new() } else { vec![r] });
-    }
-    if div::subquadratic(a.len(), b.len()) {
-        return div::divrem_large(a, b);
-    }
-    divrem_school(a, b)
-}
-
-/// Knuth's algorithm D for `a ≥ b` and a divisor of two limbs or more. Returns (quotient,
-/// remainder).
-fn divrem_school(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
-    debug_assert!(b.len() >= 2 && cmp_mag(a, b) != Ord::Less);
-    let n = b.len();
-    let s = b[n - 1].leading_zeros();
-    // both shifted for the divisor's top bit to be set, a short divisor without an allocation
-    let (mut short, mut long) = ([0; div::BZ_THRESHOLD], Vec::new());
-    let shifted: &mut [u64] = match short.get_mut(..n) {
-        Some(b) => b,
-        None => {
-            long.resize(n, 0);
-            &mut long
-        }
-    };
-    shl_into(shifted, b, s);
-    let b = &*shifted;
-    let mut u = vec![0; a.len() + 1];
-    u[a.len()] = shl_into(&mut u[..a.len()], a, s);
-    let m = u.len() - n;
-    let mut q = vec![0u64; m];
-    let btop = b[n - 1];
-    let bnext = b[n - 2];
-    let v = reciprocal(btop);
-    for j in (0..m).rev() {
-        let (u2, u1, u0) = (u[j + n], u[j + n - 1], u[j + n - 2]);
-        // D3: q̂ from the top two limbs (`u2 <= btop`), corrected by the next divisor limb
-        let (mut qhat, mut rhat) = if u2 >= btop {
-            (u64::MAX, u1 as u128 + btop as u128)
-        } else {
-            let (q, r) = div_2by1(u2, u1, btop, v);
-            (q, r as u128)
-        };
-        while rhat < 1u128 << 64 && qhat as u128 * bnext as u128 > ((rhat << 64) | u0 as u128) {
-            qhat -= 1;
-            rhat += btop as u128;
-        }
-        // D4: u[j..=j+n] -= q̂ · b
-        let above = mul::sub_mul(&mut u[j..j + n], b, qhat);
-        if u2 < above {
-            // D6: add back
-            qhat -= 1;
-            add_to(&mut u[j..j + n], b);
-        }
-        // (what is left is below `b`: no limb above it)
-        q[j] = qhat;
-    }
-    trim(&mut q);
-    u.truncate(n);
-    let mut above = 0;
-    if s > 0 {
-        for x in u.iter_mut().rev() {
-            (*x, above) = (*x >> s | above, *x << (64 - s));
-        }
-    }
-    trim(&mut u);
-    (q, u)
-}
-
 /// `r = a·2^k` for `k < 64` and an `r` as long as `a`: the bits that go above it.
 fn shl_into(r: &mut [u64], a: &[u64], k: u32) -> u64 {
     let (Some((&first, high)), Some(&last)) = (a.split_first(), a.last()) else {
@@ -646,56 +494,6 @@ pub fn log2_exact(a: &[u64]) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::random::Random;
-
-    /// A magnitude of up to `max` limbs, with runs of all-ones and zero limbs mixed in.
-    fn some_mag(r: &mut Random, max: usize) -> Vec<u64> {
-        let n = 1 + (r.bits() as usize) % max;
-        let mut v: Vec<u64> = (0..n)
-            .map(|_| match r.bits() % 8 {
-                0 => 0,
-                1 => u64::MAX,
-                2 => 1u64 << (r.bits() % 64),
-                _ => r.bits(),
-            })
-            .collect();
-        trim(&mut v);
-        v
-    }
-
-    /// spec 010 FR2: the Algorithm D refinements (reciprocal 2-by-1 division, limb borrow chains) and the
-    /// single-limb path keep `a = q·b + r` with `r < b`.
-    #[test]
-    fn divrem_identity() {
-        let mut rng = Random::new(0x9e3779b97f4a7c15);
-        for _ in 0..4000 {
-            let a = some_mag(&mut rng, 24);
-            let b = some_mag(&mut rng, 12);
-            if b.is_empty() {
-                continue;
-            }
-            let (q, r) = divrem_mag(&a, &b);
-            assert_eq!(cmp_mag(&r, &b), Ord::Less, "remainder below divisor");
-            assert_eq!(add_mag(&mul_mag(&q, &b), &r), a, "a = q·b + r");
-        }
-    }
-
-    /// spec 014 FR92: the remainder by one limb is [`divrem_limb`]'s, for divisors with and
-    /// without leading zeros and numbers of no, one and more limbs.
-    #[test]
-    fn remainders_by_a_limb() {
-        let mut rng = Random::new(0x3f84d5b5b5470917);
-        assert_eq!(rem_limb(&[], 5), 0);
-        for i in 0..4000 {
-            let a = some_mag(&mut rng, 9);
-            let d = match i % 4 {
-                0 => u64::MAX - rng.below(3),
-                1 => 1 << (rng.below(64)),
-                _ => (rng.bits() >> (rng.below(64))).max(1),
-            };
-            assert_eq!(rem_limb(&a, d), divrem_limb(&a, d).1, "{a:?} by {d}");
-        }
-    }
 
     /// spec 014 FR92: a power of zero or one, which have no odd part to square.
     #[test]

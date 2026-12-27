@@ -322,7 +322,56 @@ fn numbers_are_gmps() {
     }
 }
 
-/// [`numbers_are_gmps`] for as long as one lets it run, and longer numbers among them.
+/// The quotient and the remainder of a number by one of `m` limbs, with a quotient of about `k`, beside GMP: of a random or an awkward number, or of a
+/// multiple of the divisor, one less than that, one more, or as much more as a remainder can be, where the estimates of a quotient's digits are too large
+/// by the least that there is.
+fn divide(gmp: &Gmp, r: &mut Random, k: usize, m: usize) {
+    let y = Natural::from_limbs(limbs(r, m));
+    let multiple = &y * Natural::from_limbs(limbs(r, k));
+    let (x, exact) = match r.below(6) {
+        0 => (multiple, true),
+        1 => (multiple - Natural::ONE, y == Natural::ONE),
+        2 => (multiple + Natural::ONE, y == Natural::ONE),
+        3 => (multiple + (&y - Natural::ONE), y == Natural::ONE),
+        _ => {
+            let n = k + m - r.below(2usize);
+            (Natural::from_limbs(limbs(r, n)), false)
+        }
+    };
+    let [p, q] = [&x, &y].map(Nat::from);
+    if p.limbs().is_none() && q.limbs().is_none() {
+        return;
+    }
+    let [a, b] = [&x, &y].map(|x| gmp.number(&x.clone().into()));
+    let what = || format!("{x:?} by {y:?}");
+    let right = gmp.of_two(gmp.tdiv_q, &a, &b).to_natural();
+    assert!(Natural::from(&n::big_div(&p, &q)) == right, "/ {}", what());
+    if exact {
+        let ours = n::big_div_exact(&p, &q);
+        assert!(Natural::from(&ours) == right, "exactly / {}", what());
+    }
+    let right = gmp.of_two(gmp.tdiv_r, &a, &b).to_natural();
+    assert!(Natural::from(&n::big_mod(&p, &q)) == right, "% {}", what());
+}
+
+/// spec 010 FR2: quotients and remainders are GMP's for divisors and quotients of every length to some 40 limbs, of one limb and of two above all, and of
+/// some lengths to 300.
+#[test]
+fn quotients_are_gmps() {
+    let gmp = Gmp::new();
+    for case in 0..60_000 {
+        let r = &mut Random::of_case(6, case);
+        let length = |r: &mut Random| match r.below(100) {
+            0 => 1 + r.below(300),
+            1..30 => 1 + r.below(3),
+            _ => 1 + r.below(40),
+        };
+        let (k, m) = (length(r), length(r));
+        divide(&gmp, r, k, m);
+    }
+}
+
+/// [`numbers_are_gmps`] and [`quotients_are_gmps`] for as long as one lets it run, and longer numbers among them.
 #[test]
 #[ignore = "runs until it's stopped"]
 fn numbers_are_gmps_for_long() {
@@ -339,6 +388,8 @@ fn numbers_are_gmps_for_long() {
         let (n, m) = (length(r), length(r));
         let m = if r.chance(1, 2) { n } else { m };
         compare(&gmp, r, n, m);
+        let (k, m) = (length(r), length(r));
+        divide(&gmp, r, k.max(1), m.max(1));
         if case % 100_000 == 0 {
             println!("{case} pairs, from {seed}: none differs");
         }

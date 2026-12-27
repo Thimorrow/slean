@@ -10,10 +10,10 @@ use lean_obj::{Int, LString, Nat, Value};
 use lean_types::OptionApi as _;
 use lean_types::init::data::string::defs::Slice;
 use slean_base::mag::{
-    add_mag_into, and_mag_into, bit_length, cmp_mag, divrem_mag, gcd_mag, gcd_wide, gcd_words,
-    log2_exact, low_mag_into, mul_mag_into, or_mag_into, pow_mag_into, pow_room, shl_mag_into,
-    shl_room, shr_mag_into, sqrt_mag_into, sub_mag, sub_mag_into, to_decimal, try_sub_mag_into,
-    xor_mag_into,
+    add_mag_into, and_mag_into, bit_length, cmp_mag, div_mag_into, div_room, divrem_mag, gcd_mag,
+    gcd_wide, gcd_words, log2_exact, low_mag_into, mul_mag_into, or_mag_into, pow_mag_into,
+    pow_room, rem_mag_into, shl_mag_into, shl_room, shr_mag_into, sqrt_mag_into, sub_mag,
+    sub_mag_into, to_decimal, try_sub_mag_into, xor_mag_into,
 };
 use slean_base::number::{Integer, Natural};
 use slean_rt_core::nat::mpz_len;
@@ -346,10 +346,7 @@ pub fn big_div(a: &Nat, b: &Nat) -> Nat {
     if let Some(n) = in_wide_mag(&x, &y, u128::checked_div) {
         return n;
     }
-    if cmp_mag(&x, &y) == Ordering::Less {
-        return Nat::small(0);
-    }
-    of(&divrem_mag(&x, &y).0)
+    Nat::written(div_room(&x, &y), |o| div_mag_into(&x, &y, o))
 }
 
 /// `a % b`, `a` for `b = 0` (`lean_nat_big_mod`).
@@ -368,10 +365,7 @@ pub fn big_mod(a: &Nat, b: &Nat) -> Nat {
     if let Some(n) = in_wide_mag(&x, &y, u128::checked_rem) {
         return n;
     }
-    if cmp_mag(&x, &y) == Ordering::Less {
-        return of(&x);
-    }
-    of(&divrem_mag(&x, &y).1)
+    Nat::written(x.len().min(y.len()), |o| rem_mag_into(&x, &y, o))
 }
 
 /// `a == b` when one of them is big (`lean_nat_big_eq`). (By their signs too: unsafe code can cast an `Int` to `Nat`.)
@@ -1124,10 +1118,12 @@ mod tests {
             let c = if r.chance(1, 4) { &short } else { &b };
             tell("mul", nat(&a), nat(c), nat(&big_mul(&a, c)));
             tell("sqr", nat(&a), nat(&a), nat(&big_mul(&a, &a)));
-            // (a third of the divisors a power of two, and a few other divisors)
-            let c = match r.below(3) {
+            // (of the divisors two of five a power of two or the number's own top, the others of one limb, of two or of any length)
+            let c = match r.below(5) {
                 0 => shiftl(&Nat::small(1), &Nat::small(r.below(64 * n + 70))),
-                _ => Nat::from_limbs(&x[r.below(n + 1)..]),
+                1 => Nat::from_limbs(&x[r.below(n + 1)..]),
+                k @ (2 | 3) => Nat::from_limbs(&limbs(r, k - 1)),
+                _ => b.clone(),
             };
             if !boxed(&a) && !mag(&c).is_empty() {
                 tell("div", nat(&a), nat(&c), nat(&big_div(&a, &c)));
