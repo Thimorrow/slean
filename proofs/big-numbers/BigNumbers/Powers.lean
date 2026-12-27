@@ -4,7 +4,8 @@ import BigNumbers.Gcd
 # Powers, and division by a power of two
 
 `pow_mag` takes the twos out, squares what's odd from the top bit of the exponent on, and gives the twos back as a shift. A division by a power of two
-is a shift to the right, and its remainder the bits below. `mul_mag` is taken here for the product.
+is a shift to the right, and its remainder the bits below; and a product by one a shift to the left. So for the runtime, and for `Natural`, with which the
+kernel and `Meta` compute: a table that's a number read by `x / 2 ^ (w * i) % 2 ^ w` asks for a shift and the `w` bits below, where it was two divisions. `mul_mag` is taken here for the product.
 
 | here | in the code | as read |
 |---|---|---|
@@ -14,6 +15,11 @@ is a shift to the right, and its remainder the bits below. `mul_mag` is taken he
 | `log2Exact` | `engines/slean-base/src/mag.rs` `log2_exact` | `19c5a6b9` |
 | `powMag` | `engines/slean-rt/src/nat.rs` `pow` | `f330f8d5` |
 | `shr_div`; else a quotient | `engines/slean-rt/src/nat.rs` `big_div` | `6778cbac` |
+| `shr_div`, `lowMag` (`Bits`); else a quotient and a remainder | `engines/slean-base/src/number.rs` `Natural::div_rem` | `1019233d` |
+| `lowMag` (`Bits`) | `engines/slean-base/src/number.rs` `Natural::below` | `452e7faa` |
+| `shr_div`; else a quotient | `engines/slean-base/src/number.rs` `Natural::quotient` | `542eb2cc` |
+| `lowMag` (`Bits`); else a remainder | `engines/slean-base/src/number.rs` `Natural::rest` | `e8d4b8e9` |
+| `shl_mul`; else a product | `engines/slean-base/src/number.rs` `Natural::times` | `b6e6cb62` |
 | `lowMag` (`Bits`); else a remainder | `engines/slean-rt/src/nat.rs` `big_mod` | `1316149d` |
 -/
 
@@ -138,6 +144,11 @@ theorem log2Exact_right {w : Nat} {xs : List Nat} {k : Nat} (h : log2Exact w xs 
 theorem shr_div {w : Nat} (hw : 0 < w) {xs ys : List Nat} (hx : Limbs (2 ^ w) xs) {k : Nat} (h : log2Exact w ys = some k) :
     value (2 ^ w) (shrMag w xs k) = value (2 ^ w) xs / value (2 ^ w) ys := by
   rw [(shrMag_right hw hx k).1, log2Exact_right h, Nat.shiftRight_eq_div_pow]
+
+/-- **A product by a power of two is a shift.** -/
+theorem shl_mul {w : Nat} (hw : 0 < w) {xs ys : List Nat} (hx : Limbs (2 ^ w) xs) {k : Nat} (h : log2Exact w ys = some k) :
+    value (2 ^ w) (shlMag w xs k) = value (2 ^ w) xs * value (2 ^ w) ys := by
+  rw [(shlMag_right hw hx k).1, log2Exact_right h, Nat.shiftLeft_eq]
 
 /-- `pow_room`: as many limbs as `w` goes into `e` times the bits, or for a power of two what its one bit takes. -/
 theorem pow_room_right {w bits n e : Nat} (hw : 0 < w) (h : n < 2 ^ bits) (he : 0 < e) : n ^ e < (2 ^ w) ^ ((bits * e + (w - 1)) / w) := by

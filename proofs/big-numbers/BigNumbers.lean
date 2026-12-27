@@ -72,6 +72,7 @@ functions and hold them to the code (`cargo xtask proof-check`, spec 003 FR35). 
 #print axioms BigNumbers.pow_room_right
 #print axioms BigNumbers.log2Exact_right
 #print axioms BigNumbers.shr_div
+#print axioms BigNumbers.shl_mul
 #print axioms BigNumbers.rootStep_right
 #print axioms BigNumbers.root_right
 #print axioms BigNumbers.sqrtMag_right

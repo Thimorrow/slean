@@ -1127,6 +1127,18 @@ mod tests {
                 tell("div", nat(&a), nat(&c), nat(&big_div(&a, &c)));
                 tell("mod", nat(&a), nat(&c), nat(&big_mod(&a, &c)));
             }
+            // (the kernel's and `Meta`'s numbers the same way, a power of two among them on either side)
+            if !mag(&c).is_empty() {
+                let (p, q) = (Natural::from(&a), Natural::from(&c));
+                let natural = |n: Natural| nat(&Nat::from(&n));
+                tell("div", nat(&a), nat(&c), natural(&p / &q));
+                tell("mod", nat(&a), nat(&c), natural(&p % &q));
+                tell("mul", nat(&a), nat(&c), natural(&p * &q));
+                tell("mul", nat(&c), nat(&a), natural(&q * &p));
+                let (d, m) = p.div_rem(&q);
+                tell("div", nat(&a), nat(&c), natural(d));
+                tell("mod", nat(&a), nat(&c), natural(m));
+            }
             let e = r.below(6) * r.below(6);
             if n < 9 {
                 tell("pow", nat(&a), e.to_string(), nat(&pow(&a, &Nat::small(e))));
