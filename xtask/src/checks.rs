@@ -432,6 +432,11 @@ pub(crate) const TABLE: Table = &[
         "oracle growth --strict --no-latest --jobs 12 --slean {lean}",
         Full(Alone, 6, Cycle),
     ),
+    // (by the clock, on all processors)
+    (
+        "small-modules-over-mathlib --toolchain {toolchain}",
+        Full(Alone, 2, Cycle),
+    ),
     ("perf --costs --slean {lean}", Full(Alone, 4, Cycle)),
     (
         "op-bench --costs --toolchain {toolchain}",
@@ -1578,7 +1583,7 @@ pub(crate) fn no_cores() {
 
 /// spec 040 FR118: what the checks hold at most, in GiB, all of a check's processes together, on 176 processors: the first line whose text
 /// is in the check's own holds for it, and a check without one holds [`LITTLE`]. Each check says at its end what it held ([`Found::gib`]).
-const HOLD: [(&str, u64); 39] = [
+const HOLD: [(&str, u64); 40] = [
     (
         "oracle slean-tests --strict --no-latest --slean {lean} --slean-env SLEAN_DEBUG=recheck",
         64,
@@ -1620,6 +1625,7 @@ const HOLD: [(&str, u64); 39] = [
     ("oracle lean-bench", 24),
     ("corpus run", 150),
     ("mathlib-edit-check", 48),
+    ("small-modules-over-mathlib", 48),
     ("crate-tests", 72),
     ("lake-slean-check", 62),
     ("compiler-diff", 26),
@@ -1685,7 +1691,8 @@ const WITHOUT: [&str; 18] = [
 
 /// The checks that go by what a release's build alone has: its time and instructions ([`counts`]), its own core library, how a
 /// process of it ends (it can't unwind), how deep its stack is and what it counts as heartbeats.
-const AS_RELEASED: [&str; 11] = [
+const AS_RELEASED: [&str; 12] = [
+    "small-modules-over-mathlib",
     "oracle lean-tests",
     "oracle library",
     "oracle heartbeats",

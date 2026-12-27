@@ -140,6 +140,7 @@ mod send_sync_check;
 mod session_stress;
 mod shared_lib;
 mod slean_format;
+mod small_modules;
 mod snapshot;
 mod soundness_corpus;
 mod soundness_packages;
@@ -245,6 +246,7 @@ fn usage() -> String {
         terms_check::USAGE,
         stale_native::USAGE,
         mathlib_edits::USAGE,
+        small_modules::USAGE,
         lake_tests::USAGE,
         errors_alone::USAGE,
         lake_smoke::USAGE,
@@ -299,6 +301,7 @@ const ACTING: &[&str] = &[
     "lake-smoke",
     "land",
     "mathlib-edit-check",
+    "small-modules-over-mathlib",
     "module-ab",
     "parallel-places",
     "pre-push",
@@ -525,6 +528,7 @@ fn main() {
         Some("terms-check") => terms_check::run_cmd(args),
         Some("stale-native-check") => stale_native::run_cmd(args),
         Some("mathlib-edit-check") => mathlib_edits::run_cmd(args),
+        Some("small-modules-over-mathlib") => small_modules::run_cmd(args),
         Some("lake-tests-check") => lake_tests::run_cmd(args),
         Some("lake-smoke") => lake_smoke::cli(args),
         Some("session-stress") => session_stress::run_cmd(args),
