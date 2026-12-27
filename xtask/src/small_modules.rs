@@ -10,7 +10,7 @@ use slean_base::random::Random;
 use slean_oracle::process::{self, Exit, Spec, Usage};
 use slean_oracle::toolchain::{Reference, clean_env};
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub const USAGE: &str = "  small-modules-over-mathlib [--toolchain DIR] [--older DIR] [--mathlib DIR] [--rounds N] [--write]
       A `lake build` of 96 modules of one theorem each, with six imports each of twenty modules of Mathlib, from nothing, over the oracle's
@@ -18,7 +18,8 @@ pub const USAGE: &str = "  small-modules-over-mathlib [--toolchain DIR] [--older
       threads, and with 160 on a machine that has as many processors. Each side's quickest of N rounds (default 3) counts. Fails when a
       build does, and when slean's takes a sixth longer, against stock Lean's, than its line in perf/small-modules.tsv says, or its largest
       process holds a sixth more memory; --write writes these lines. With --older, the toolchain of the release before, also when it takes
-      a sixth longer than that one's. slean's toolchain has to lie on a file system that tells of every change to a file (spec 004 FR91).
+      a sixth longer than that one's. Where slean's toolchain or Mathlib lies on a file system that doesn't tell of every change to a file,
+      as a container's does, a copy on one that does is measured, which takes 8 GB there for as long (spec 004 FR91).
 ";
 
 /// The file with slean's time over stock Lean's, and the memory that it takes, for each number of threads.
@@ -137,6 +138,32 @@ fn too_much(costs: &Costs, limits: &BTreeMap<usize, Limit>) -> Vec<String> {
     out
 }
 
+/// The toolchain of slean's in the directory `toolchain`, where it makes the types and values of its library when they're read, as on most
+/// users' disks: as it lies there, or, where that's a file system that doesn't tell of every change to a file (a container's overlay, NFS), as a
+/// copy in the new directory `copy` on one that does.
+fn as_users_have_it(toolchain: PathBuf, copy: &Path) -> Result<PathBuf, String> {
+    let Err(why) = makes_terms_late(&toolchain) else {
+        return Ok(toolchain);
+    };
+    println!("small-modules-over-mathlib: {why}");
+    println!("small-modules-over-mathlib: a copy in {}", copy.display());
+    crate::terms_check::install(&toolchain, copy)?;
+    makes_terms_late(copy)?;
+    Ok(copy.to_path_buf())
+}
+
+/// The Mathlib in the directory `mathlib`, where slean has checked each `.olean` file once and knows that it's the same since; or, where that's a
+/// file system that doesn't tell of every change to a file, a copy in the new directory `copy`. (There each of the 96 imports checks its files
+/// again: with 32 threads slean took 0.98 of stock Lean's time so, and 0.82 with Mathlib on the disk that its toolchain lay on.)
+fn mathlib_as_users_have_it(mathlib: PathBuf, copy: &Path) -> Result<PathBuf, String> {
+    if crate::terms_check::tells(&mathlib.join(".lake")).unwrap_or(false) {
+        return Ok(mathlib);
+    }
+    println!("small-modules-over-mathlib: Mathlib in {}", copy.display());
+    slean_oracle::fetch::copy_tree(&mathlib, copy, &[])?;
+    Ok(copy.to_path_buf())
+}
+
 /// Refuses slean's toolchain in the directory `toolchain` where it makes the types and values of its library at each import, as on a file
 /// system that doesn't tell of every change to a file (an overlay, NFS): the lines of [`LIST`] are of builds that make them when they're
 /// read, and such a build takes a third longer.
@@ -184,38 +211,19 @@ pub fn run_cmd(args: impl Iterator<Item = String>) -> Result<(), String> {
     let reference = Reference::locate(None, false, &scratch)?;
     reference.check_project(&mathlib)?;
     let older = given("older")?;
-    for toolchain in std::iter::once(&toolchain).chain(&older) {
-        makes_terms_late(toolchain)?;
-    }
-    let sides = [Some(toolchain), Some(reference.dir), older];
-    let ws = scratch.join("w");
-    crate::mathlib_edits::write_workspace(&ws, &mathlib, "W")?;
-    let processors = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let (here, elsewhere): (Vec<usize>, _) = THREADS.into_iter().partition(|n| *n <= processors);
-    for n in elsewhere {
-        println!(
-            "small-modules-over-mathlib: not with {n} threads: the machine has {processors} processors"
-        );
-    }
-    if here.is_empty() {
-        return Err(format!("no build to compare with {processors} processors"));
-    }
-    let mut costs = Costs::new();
-    for round in 0..rounds {
-        for &at in &here {
-            for (side, toolchain) in sides.iter().enumerate() {
-                let Some(toolchain) = toolchain else { continue };
-                let run = format!("{round}_{side}_{at}");
-                let usage = build(&ws, toolchain, &run, at)?;
-                let cost = costs.entry(at).or_default();
-                let best = &mut cost.took[side];
-                *best = Some(best.map_or(usage.wall_s, |best| best.min(usage.wall_s)));
-                if side == 0 {
-                    cost.held = cost.held.max(usage.max_rss_kb as f64 / f64::from(1 << 20));
-                }
-            }
-        }
-    }
+    let copies = crate::terms_check::disk_that_tells(None).unwrap_or(scratch.clone());
+    let copies = copies.join(format!("slean-small-modules-{}", std::process::id()));
+    let slean = as_users_have_it(toolchain, &copies.join("toolchain"));
+    let costs = slean.and_then(|slean| {
+        let before = older.map(|older| as_users_have_it(older, &copies.join("before")));
+        let sides = [Some(slean), Some(reference.dir), before.transpose()?];
+        let mathlib = mathlib_as_users_have_it(mathlib, &copies.join("mathlib4"))?;
+        let ws = scratch.join("w");
+        crate::mathlib_edits::write_workspace(&ws, &mathlib, "W")?;
+        measured(&ws, &sides, rounds)
+    });
+    let _ = std::fs::remove_dir_all(&copies);
+    let costs = costs?;
     let said = |t: Option<f64>| t.map_or("-".into(), |t| format!("{t:.1} s"));
     for (threads, Cost { took, held }) in &costs {
         let [slean, stock, older] = took.map(said);
@@ -233,6 +241,37 @@ pub fn run_cmd(args: impl Iterator<Item = String>) -> Result<(), String> {
         [] => Ok(()),
         slow => Err(format!("small-modules-over-mathlib: {}", slow.join("\n"))),
     }
+}
+
+/// What the builds of the workspace `ws` cost with the toolchains `sides` (slean's, stock Lean's, the release before), by turns, `rounds` times.
+fn measured(ws: &Path, sides: &[Option<PathBuf>; 3], rounds: usize) -> Result<Costs, String> {
+    let processors = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let (here, elsewhere): (Vec<usize>, _) = THREADS.into_iter().partition(|n| *n <= processors);
+    for n in elsewhere {
+        println!(
+            "small-modules-over-mathlib: not with {n} threads: the machine has {processors} processors"
+        );
+    }
+    if here.is_empty() {
+        return Err(format!("no build to compare with {processors} processors"));
+    }
+    let mut costs = Costs::new();
+    for round in 0..rounds {
+        for &at in &here {
+            for (side, toolchain) in sides.iter().enumerate() {
+                let Some(toolchain) = toolchain else { continue };
+                let run = format!("{round}_{side}_{at}");
+                let usage = build(ws, toolchain, &run, at)?;
+                let cost = costs.entry(at).or_default();
+                let best = &mut cost.took[side];
+                *best = Some(best.map_or(usage.wall_s, |best| best.min(usage.wall_s)));
+                if side == 0 {
+                    cost.held = cost.held.max(usage.max_rss_kb as f64 / f64::from(1 << 20));
+                }
+            }
+        }
+    }
+    Ok(costs)
 }
 
 /// [`LIST`] with what was measured.

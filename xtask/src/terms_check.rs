@@ -75,24 +75,10 @@ pub fn run_cmd(args: impl Iterator<Item = String>) -> Result<(), String> {
         return std::fs::write(&file, said).map_err(|e| at(&file, e));
     }
     let given = args.value("on").map(PathBuf::from);
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    let places = [
-        Some(repo_root().join("target")),
-        Some(std::env::temp_dir()),
-        home,
-    ];
-    let mut places = match given {
-        Some(dir) => vec![dir],
-        None => places.into_iter().flatten().collect(),
-    };
-    places.retain(|dir| tells(dir).unwrap_or(false));
-    let Some(place) = places.first() else {
-        return Err(
-            "terms-check: no directory here lies on a disk that tells of every change to a file (ext4, XFS, btrfs), which most users have: \
-             give one by `--on DIR`, or run it on another machine"
-                .into(),
-        );
-    };
+    let place = disk_that_tells(given).ok_or(
+        "terms-check: no directory here lies on a disk that tells of every change to a file (ext4, XFS, btrfs), which most users have: \
+         give one by `--on DIR`, or run it on another machine",
+    )?;
     let dir = place.join(format!("slean-terms-check-{}", std::process::id()));
     let ended = both(&toolchain, &dir);
     let _ = std::fs::remove_dir_all(&dir);
@@ -134,8 +120,37 @@ fn at(path: &Path, e: std::io::Error) -> String {
     format!("{}: {e}", path.display())
 }
 
+/// The directory `given`, else the first of this checkout's `target/`, the temporary directory and the home, that lies on a disk that tells
+/// of every change to a file, as most users' files do.
+pub(crate) fn disk_that_tells(given: Option<PathBuf>) -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let here = [
+        Some(repo_root().join("target")),
+        Some(std::env::temp_dir()),
+        home,
+    ];
+    let places = match given {
+        Some(dir) => vec![dir],
+        None => here.into_iter().flatten().collect(),
+    };
+    let mut places = places.into_iter();
+    places.find(|dir| tells(dir).unwrap_or(false))
+}
+
+/// Puts a copy of the toolchain at `from` into the new directory `to`, as it is once somebody has had it for a moment: a release's library is
+/// unpacked where it's first read, and of a file that was written just now nobody can say that it's done.
+pub(crate) fn install(from: &Path, to: &Path) -> Result<(), String> {
+    crate::util::copy_tree(from, to)?;
+    let mut first = clean_env(Spec::new(to.join("bin/lean"), to));
+    first = first.arg("--slean-version");
+    let log = to.with_extension("first.log");
+    slean_oracle::process::run_checked(&first, &log, "the copy's first run")?;
+    std::thread::sleep(MOMENT);
+    Ok(())
+}
+
 /// Whether the disk of `dir` tells of every change to a file of its: what slean asks of its library's.
-fn tells(dir: &Path) -> std::io::Result<bool> {
+pub(crate) fn tells(dir: &Path) -> std::io::Result<bool> {
     let file = dir.join(format!(".slean-terms-check-{}", std::process::id()));
     std::fs::write(&file, "a")?;
     std::thread::sleep(MOMENT);
