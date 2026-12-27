@@ -1214,7 +1214,7 @@ impl slean_kernel::EnvLoader for ClosureLoader {
         {
             t.value = ExprId::NONE;
         }
-        let mut refs = FxHashSet::default();
+        let mut refs: FxHashSet<NameId> = k.related().copied().collect();
         let mut visited = FxHashSet::default();
         let mut lit = false;
         for e in terms_of(&k) {
@@ -1428,7 +1428,8 @@ fn term_refs(
     lit
 }
 
-/// Every record (of `only`, or all) refers only to constants its module's environment holds,
+/// Every record (of `only`, or all) refers only to constants its module's environment holds, in its terms or as what
+/// belongs with it (an inductive type's constructors: [`ConstantInfo::related`]),
 /// and a theorem several modules declare does so from each of them: all its terms when the
 /// copies have one proof, its type otherwise (`Err((record, constant, module))`). A record
 /// that holds a literal needs `Init.Prelude` (module `prelude`), which declares what the
@@ -1477,7 +1478,10 @@ fn visibility(
             let d = &decls[k];
             terms.clear();
             refs.clear();
-            d.constants().iter().for_each(|c| terms.extend(terms_of(c)));
+            for c in &d.constants() {
+                terms.extend(terms_of(c));
+                refs.extend(c.related());
+            }
             let mut lit = false;
             for &e in terms.iter() {
                 lit |= term_refs(store, e, visited, refs);

@@ -589,3 +589,107 @@ impl<N, E, C> ExportDecl<N, E, C> {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// spec 014 FR16: whoever looks at a constant's names has all of them. What the kernel follows from a constant to others
+    /// besides its terms is what [`ConstantInfo::related`] names; and every other name in it is its own, a universe
+    /// parameter's or a definition's block's. (The structures are taken apart field by field: one that gets another field isn't,
+    /// until it's said here what that is.)
+    #[test]
+    fn every_name_in_a_constant_is_named() {
+        // The names 1, 2, ..., each used once, and those that lead to another constant.
+        let next = std::cell::Cell::new(0);
+        let own = || {
+            next.set(next.get() + 1);
+            next.get()
+        };
+        let leads = std::cell::RefCell::new(Vec::new());
+        let other = || {
+            leads.borrow_mut().push(own());
+            next.get()
+        };
+        let cval = || ConstantVal {
+            name: own(),
+            level_params: vec![own(), own()],
+            ty: (),
+        };
+        let safety = DefinitionSafety::Safe;
+        let hints = ReducibilityHints::Opaque;
+        let of_a_block = |n: u32| (0..n).map(|_| other()).collect::<Vec<u32>>();
+        let constants: Vec<ConstantInfo<u32, (), ()>> = vec![
+            ConstantInfo::Axiom(AxiomVal {
+                cval: cval(),
+                is_unsafe: false,
+            }),
+            ConstantInfo::Defn(DefinitionVal {
+                cval: cval(),
+                value: (),
+                hints,
+                safety,
+                all: vec![own(), own()],
+            }),
+            ConstantInfo::Thm(TheoremVal {
+                cval: cval(),
+                value: (),
+                all: vec![own(), own()],
+            }),
+            ConstantInfo::Opaque(OpaqueVal {
+                cval: cval(),
+                value: (),
+                is_unsafe: false,
+                all: vec![own(), own()],
+            }),
+            ConstantInfo::Quot(QuotVal {
+                cval: cval(),
+                kind: QuotKind::Type,
+            }),
+            ConstantInfo::Induct(InductiveVal {
+                cval: cval(),
+                num_params: (),
+                num_indices: (),
+                all: of_a_block(3),
+                ctors: of_a_block(3),
+                num_nested: (),
+                is_rec: false,
+                is_unsafe: false,
+                is_reflexive: false,
+            }),
+            ConstantInfo::Ctor(ConstructorVal {
+                cval: cval(),
+                induct: other(),
+                cidx: (),
+                num_params: (),
+                num_fields: (),
+                is_unsafe: false,
+            }),
+            ConstantInfo::Rec(RecursorVal {
+                cval: cval(),
+                all: of_a_block(3),
+                num_params: (),
+                num_indices: (),
+                num_motives: (),
+                num_minors: (),
+                rules: (0..3)
+                    .map(|_| RecursorRule {
+                        ctor: other(),
+                        nfields: (),
+                        rhs: (),
+                    })
+                    .collect(),
+                k: false,
+                is_unsafe: false,
+            }),
+        ];
+        let sorted = |mut names: Vec<u32>| {
+            names.sort_unstable();
+            names
+        };
+        let all = constants.iter().flat_map(|c| c.names().copied()).collect();
+        assert_eq!(sorted(all), (1..=next.get()).collect::<Vec<u32>>());
+        let related = constants.iter().flat_map(|c| c.related().copied());
+        assert_eq!(sorted(related.collect()), leads.take());
+    }
+}
