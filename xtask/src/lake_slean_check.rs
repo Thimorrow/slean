@@ -4681,7 +4681,7 @@ fn step_65(check: &Check) -> Result<(), String> {
         .into_iter()
         .find(|p| Path::new(p).is_file())
         .ok_or("no echo to stand in for lean")?;
-    crate::util::copy_program(Path::new(echo), &ov_sys.join("bin/lean"))
+    slean_test_env::copy_program(Path::new(echo), &ov_sys.join("bin/lean"))
         .map_err(|e| e.to_string())?;
     let ov_ws = ov.join("ws");
     self::write(&ov_ws.join("lakefile.toml"), "name = \"ov\"\n")?;
@@ -9900,7 +9900,7 @@ fn toolchain_at(from: &Path, to: &Path) -> std::io::Result<()> {
         } else {
             // (No hard link: that changes when `from`'s program was last changed, by which slean tells whether it's still the
             // same one, and what an earlier run of it kept is another program's for the steps beside.)
-            crate::util::copy_program(&e.path(), &program)?;
+            slean_test_env::copy_program(&e.path(), &program)?;
         }
     }
     Ok(())
@@ -10084,7 +10084,7 @@ fn programs_start(
                     let _ = std::fs::remove_dir_all(&alone);
                     std::fs::create_dir_all(&alone).map_err(io)?;
                     let copy = alone.join("copy");
-                    crate::util::copy_program(&program, &copy).map_err(io)?;
+                    slean_test_env::copy_program(&program, &copy).map_err(io)?;
                     std::fs::rename(&its, &away).map_err(io)?;
                     let copied = prints(&copy);
                     std::fs::rename(&away, &its).map_err(io)?;
