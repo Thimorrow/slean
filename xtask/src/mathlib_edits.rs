@@ -78,6 +78,10 @@ pub fn run_cmd(args: impl Iterator<Item = String>) -> Result<(), String> {
             ));
         }
     }
+    let at = |p: std::fs::DirEntry| p.path().join(".lake/build/lib/lean");
+    let packages = std::fs::read_dir(sources.join(".lake/packages"));
+    let packages: Vec<PathBuf> = packages.into_iter().flatten().flatten().map(at).collect();
+    slean_oracle::modules::holds_none_of_sleans(&packages)?;
     // slean's side: the sources alone, and the packages with what Mathlib's cache holds of them.
     let own = scratch.join("mathlib4");
     copy(&sources, &own, &[".git", ".lake"])?;

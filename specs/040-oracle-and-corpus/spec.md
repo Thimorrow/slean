@@ -43,7 +43,7 @@ run, counts a crash as a failure, and fails a run that checked nothing.
 - **FR9 — Isolated, bounded processes.** Each process MUST run in its own process group under a timeout that kills the whole group, with its output captured and its exit code, signal, wall and CPU time, peak memory and major page faults recorded.
 - **FR10 — Parallel, reported in order.** Items MUST run in parallel and be reported in the corpus's order, whatever order they finish in.
 - **FR11 — Reproducible edit sequences.** The edit corpus MUST generate the same edit sequences from the same seed and compare messages independently of progress output and of the order of concurrent messages. Of a module's `.slean` file it MUST leave out what Lake keeps there (its trace and its artifacts' hashes, with their times), which stock Lake writes to files the corpus leaves out too.
-- **FR14 — Module items replay Lake.** Module items MUST recompile each module with the command line and setup file Lake used for it, read from Lake's own trace.
+- **FR14 — Module items replay Lake.** Module items MUST recompile each module with the command line and setup file Lake used for it, read from Lake's own trace. A library that stock Lean built MUST be refused, before anything runs, where it holds a module or a package that slean wrote: slean reads those before the `.olean` files beside them, so the check would compare something else than it says.
 - **FR15 — lean-bench items.** Each lean-bench program MUST become items named after the program, with its theorems listed for the kernel's re-check.
 - **FR16 — Performance reports.** Reported ratios MUST be geometric means over the items both sides were measured on, with dates in UTC.
 - **FR19 — No stale toolchain.** `cargo xtask slean` MUST delete its toolchain's build stamp before building and write it last, naming the sources it built (every file that slean is built with, committed or not, Lean's own sources and what says how to build among them; a crate's own `tests/`, the oracle's harness, documentation and tools aren't), and the oracle MUST refuse a toolchain under the tree's `target/` with no stamp (its last build failed) or a stamp of other sources than the tree's, so that no run reuses a previous build's binary or results as the tree's.
@@ -159,7 +159,7 @@ run, counts a crash as a failure, and fails a run that checked nothing.
 | FR9 | `exit_codes_and_timeouts`; `perf_output`; `major_faults_and_usage_are_measured_per_child` | unit |
 | FR10 | `results_keep_the_input_order` | unit |
 | FR11 | `two_builds_of_a_module_differ_only_in_lakes_records` (slean-pack); slean-base `a_seed_s_numbers_are_the_same_everywhere`; `messages_ignore_progress_and_order`; `oracle edits` | unit, integration |
-| FR14 | `trace_commands_are_parsed`; `oracle mathlib-modules` | unit, corpus |
+| FR14 | `trace_commands_are_parsed`; `a_library_with_something_of_sleans_in_it_is_refused`; `oracle mathlib-modules` | unit, corpus |
 | FR15 | `examples_get_names`; `kernel_recheck_lists_theorems`; `oracle lean-bench` | unit, integration |
 | FR16 | `geometric_means`; `dates`; `xtask perf` | unit |
 | FR19 | `a_stale_or_failed_toolchain_is_refused`; `xtask oracle` | unit |
