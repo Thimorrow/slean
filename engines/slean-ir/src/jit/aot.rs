@@ -41,6 +41,8 @@ pub struct Unit {
     /// module defining Lean's `main` also defines C's ([`main_fn`]), or a library's with C code. Any
     /// other is a shim's.
     executable: bool,
+    /// spec 015 FR120: a module of Lean's library, as programs are linked with it and with slean's runtime.
+    for_programs: bool,
     /// spec 003 FR26: the C functions of packages that it may call.
     of_packages: OfPackages,
     /// Constants of this module that compiled code reads.
@@ -330,6 +332,11 @@ impl Jit {
             Backend::Aot(u) => u,
             Backend::Jit { .. } => unreachable!("not compiling an object file"),
         }
+    }
+
+    /// spec 015 FR120: whether the code of a function may ask the runtime's for its answer ([`Unit::for_programs`]).
+    pub(super) fn asks_the_runtime(&self) -> bool {
+        matches!(&self.backend, Backend::Aot(u) if u.for_programs)
     }
 
     /// Whether this compiles an executable's object (spec 017 DEC-10, [`Unit::executable`]).
@@ -945,6 +952,9 @@ fn compile_module(
         backend: Backend::Aot(Box::new(Unit {
             module,
             executable,
+            // (`Init` and `Std` have no module that isn't Lean's own)
+            for_programs: executable
+                && slean_base::env::SLEAN_INTERNAL_LIBRARY_FOR_PROGRAMS.is_set(),
             of_packages,
             consts: FxMap::default(),
             data: FxMap::default(),

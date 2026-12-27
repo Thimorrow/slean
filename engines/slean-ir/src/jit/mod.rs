@@ -63,6 +63,7 @@ mod places;
 pub mod plugin;
 mod registers;
 pub mod rest;
+pub mod runtime_computes;
 pub mod shim;
 mod small;
 mod stack_alloc;
@@ -2162,7 +2163,11 @@ impl Jit {
         callee: &dyn Fn(&Name) -> Option<Arc<Decl>>,
         right: &mut FxMap<Name, bool>,
     ) -> Option<(Decl, crate::code::FxSet<VarId>)> {
-        let callee = &|f: &Name| self.defined.get(&intern(f)).and_then(|_| callee(f));
+        // (one that asks the runtime does that where it's called)
+        let callee = &|f: &Name| {
+            let here = self.defined.contains_key(&intern(f)) && self.computed(f).is_none();
+            here.then(|| callee(f)).flatten()
+        };
         let on_words = |f: &Name| {
             c_fn(&*self.env, f).is_some_and(|f| f.on_numbers() && ops::has_machine_code(f))
         };
@@ -2390,7 +2395,8 @@ impl Jit {
     /// spec 046 FR3: whether `d` can have an internal entry returning in registers: a function whose calls can be
     /// jumps ([`Convention::jumps`]).
     pub(super) fn mv_eligible(&self, d: &Decl) -> bool {
-        self.convention(d, false).jumps()
+        // (one that gives what the runtime's function gave it, gives an object)
+        self.convention(d, false).jumps() && self.computed(d.name()).is_none()
     }
 
     /// spec 046 FR3: declares the internal entries of the unit's functions `plans` gives a layout
@@ -3486,6 +3492,7 @@ impl Translator<'_, '_> {
                 self.set(p.x, v);
             }
         }
+        self.ask_the_runtime()?;
         let header = self.b.create_block();
         self.b.ins().jump(header, &[]);
         self.b.switch_to_block(header);
