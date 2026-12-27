@@ -6,27 +6,28 @@
 //! `2 ^ w` has no room, for a number of more than `w` bits, which `sorry`, an axiom or `unsafe` code can make a `BitVec w` of (`⟨300, sorry⟩`), and for
 //! one that isn't as Lean makes them (spec 010 FR87). Those that always answer give what Lean's own code does for these, too.
 
-use crate::nat::{is_leans, mag};
+use crate::nat::{is_leans, mag, number};
 use lean_obj::{Int, Nat};
 use lean_types::{Boxed, BoxedApi as _, List, ListApi as _, Prod, ProdApi as _};
 use slean_base::hash::mix_hash;
 use slean_base::mag::{
-    add_mag_into, append_into, bits_at, count_ones, digits_by_bits, extract_into, keep_low,
-    limbs_for, low_mag_into, mul_mag_into, neg_low, not_low, ones_above, reverse_into,
-    shl_low_into, shl_mag_into, shl_room, shr_mag_into, sub_low_into, sub_mag_into, to_decimal,
-    trailing_zeros,
+    add_mag_into, append_into, bit, bit_length, bits_at, cmp_mag, count_ones, digits_by_bits,
+    extract_into, keep_low, limbs_for, low_mag_into, mul_mag_into, neg_low, not_low, ones_above,
+    reverse_into, shl_low_into, shl_mag_into, shl_room, shr_mag_into, sub_low_into, sub_mag_into,
+    to_decimal, trailing_zeros,
 };
 use std::cmp::Ordering;
-use std::ops::Deref;
 
 /// A width that `2 ^ w` has room for.
 fn width(w: &Nat) -> Option<usize> {
     w.to_small().filter(|&w| w <= u32::MAX as usize)
 }
 
-/// The limbs of a number of `w` bits.
-fn vector(w: usize, x: &Nat) -> Option<impl Deref<Target = [u64]>> {
-    has_bits(w, x).then(|| mag(x))
+/// The limbs of a number of `w` bits, a boxed one's in `word`.
+#[inline(always)]
+fn vector<'a>(w: usize, x: &'a Nat, word: &'a mut [u64; 1]) -> Option<&'a [u64]> {
+    let n = number(x, word);
+    (n.is_leans() && bit_length(n.limbs) <= w).then_some(n.limbs)
 }
 
 /// Whether `x` is a number of `w` bits.
@@ -64,7 +65,8 @@ pub fn of_nat(w: &Nat, n: &Nat) -> Option<Nat> {
 /// `BitVec.add x y` (`slean_bit_vec_add`).
 pub fn add(w: &Nat, x: &Nat, y: &Nat) -> Option<Nat> {
     let w = width(w)?;
-    let (x, y) = (vector(w, x)?, vector(w, y)?);
+    let (mut v, mut u) = ([0], [0]);
+    let (x, y) = (vector(w, x, &mut v)?, vector(w, y, &mut u)?);
     if w <= 64 {
         return Some(low_word(word(&x).wrapping_add(word(&y)), w));
     }
@@ -77,7 +79,8 @@ pub fn add(w: &Nat, x: &Nat, y: &Nat) -> Option<Nat> {
 /// `BitVec.sub x y` (`slean_bit_vec_sub`).
 pub fn sub(w: &Nat, x: &Nat, y: &Nat) -> Option<Nat> {
     let w = width(w)?;
-    let (x, y) = (vector(w, x)?, vector(w, y)?);
+    let (mut v, mut u) = ([0], [0]);
+    let (x, y) = (vector(w, x, &mut v)?, vector(w, y, &mut u)?);
     if w <= 64 {
         return Some(low_word(word(&x).wrapping_sub(word(&y)), w));
     }
@@ -87,7 +90,8 @@ pub fn sub(w: &Nat, x: &Nat, y: &Nat) -> Option<Nat> {
 /// `BitVec.mul x y` (`slean_bit_vec_mul`).
 pub fn mul(w: &Nat, x: &Nat, y: &Nat) -> Option<Nat> {
     let w = width(w)?;
-    let (x, y) = (vector(w, x)?, vector(w, y)?);
+    let (mut v, mut u) = ([0], [0]);
+    let (x, y) = (vector(w, x, &mut v)?, vector(w, y, &mut u)?);
     if w <= 64 {
         return Some(low_word(word(&x).wrapping_mul(word(&y)), w));
     }
@@ -100,7 +104,8 @@ pub fn mul(w: &Nat, x: &Nat, y: &Nat) -> Option<Nat> {
 /// `BitVec.neg x` (`slean_bit_vec_neg`).
 pub fn neg(w: &Nat, x: &Nat) -> Option<Nat> {
     let w = width(w)?;
-    let x = vector(w, x)?;
+    let mut v = [0];
+    let x = vector(w, x, &mut v)?;
     if w <= 64 {
         return Some(low_word(word(&x).wrapping_neg(), w));
     }
@@ -113,7 +118,8 @@ pub fn neg(w: &Nat, x: &Nat) -> Option<Nat> {
 /// `BitVec.not x` (`slean_bit_vec_not`).
 pub fn not(w: &Nat, x: &Nat) -> Option<Nat> {
     let w = width(w)?;
-    let x = vector(w, x)?;
+    let mut v = [0];
+    let x = vector(w, x, &mut v)?;
     if w <= 64 {
         return Some(low_word(!word(&x), w));
     }
@@ -137,7 +143,8 @@ pub fn msb(w: &Nat, x: &Nat) -> bool {
 pub fn to_int(w: &Nat, x: &Nat) -> Option<Int> {
     let below_zero = msb(w, x);
     let w = width(w)?;
-    let x = vector(w, x)?;
+    let mut v = [0];
+    let x = vector(w, x, &mut v)?;
     Some(Int::written(below_zero, x.len(), |o| {
         o.copy_from_slice(&x);
         match below_zero {
@@ -174,11 +181,16 @@ pub fn sle(w: &Nat, x: &Nat, y: &Nat) -> bool {
 
 /// The order of two numbers of `w` bits whose highest one is a sign: of two with the same one, that of the numbers.
 fn signed_cmp(w: &Nat, x: &Nat, y: &Nat) -> Ordering {
-    let is_vector = |x| w.to_small().is_none_or(|w| has_bits(w, x));
-    if !is_vector(x) || !is_vector(y) {
+    let (mut v, mut u) = ([0], [0]);
+    let (p, q) = (number(x, &mut v), number(y, &mut u));
+    let fits = |m: &[u64]| w.to_small().is_none_or(|w| bit_length(m) <= w);
+    if p.below_zero || q.below_zero || !fits(p.limbs) || !fits(q.limbs) {
         return as_int(w, x).cmp(&as_int(w, y));
     }
-    msb(w, y).cmp(&msb(w, x)).then_with(|| x.cmp(y))
+    let sign = |m: &[u64]| w.to_small().is_some_and(|w| w != 0 && bit(m, w - 1));
+    sign(q.limbs)
+        .cmp(&sign(p.limbs))
+        .then_with(|| cmp_mag(p.limbs, q.limbs))
 }
 
 /// `BitVec.toInt` in Lean's own steps, for a number of more than `w` bits.
@@ -194,7 +206,8 @@ fn as_int(w: &Nat, x: &Nat) -> Int {
 /// `BitVec.shiftLeft x s` (`slean_bit_vec_shift_left`).
 pub fn shift_left(w: &Nat, x: &Nat, s: &Nat) -> Option<Nat> {
     let w = width(w)?;
-    let x = vector(w, x)?;
+    let mut v = [0];
+    let x = vector(w, x, &mut v)?;
     let Some(s) = s.to_small().filter(|&s| s < w) else {
         return Some(Nat::small(0));
     };
@@ -210,7 +223,8 @@ pub fn shift_left(w: &Nat, x: &Nat, s: &Nat) -> Option<Nat> {
 pub fn sshift_right(w: &Nat, x: &Nat, s: &Nat) -> Option<Nat> {
     let below_zero = msb(w, x);
     let w = width(w)?;
-    let x = vector(w, x)?;
+    let mut v = [0];
+    let x = vector(w, x, &mut v)?;
     let s = s.cut().min(w);
     Some(Nat::written(limbs_for(w), |o| {
         let n = shr_mag_into(&x, s, o);
@@ -248,7 +262,8 @@ pub fn append(m: &Nat, x: &Nat, y: &Nat) -> Option<Nat> {
         return is_leans(y).then(|| y.clone());
     }
     let m = width(m)?;
-    let y = vector(m, y)?;
+    let mut u = [0];
+    let y = vector(m, y, &mut u)?;
     if !is_leans(x) {
         return None;
     }
@@ -266,9 +281,10 @@ pub fn sign_extend(w: &Nat, v: &Nat, x: &Nat) -> Option<Nat> {
     if !below_zero {
         return has_bits(w, x).then(|| x.clone());
     }
-    let x = vector(w, x)?;
+    let mut word = [0];
+    let x = vector(w, x, &mut word)?;
     Some(Nat::written(limbs_for(v), |o| {
-        o[..x.len()].copy_from_slice(&x);
+        o[..x.len()].copy_from_slice(x);
         ones_above(o, w, v)
     }))
 }
@@ -294,7 +310,7 @@ fn remainder(n: &Nat, w: usize) -> Option<usize> {
 
 /// `x` with its lowest `low` bits above the others.
 fn rotate(w: usize, x: &Nat, low: usize) -> Option<Nat> {
-    vector(w, x)?;
+    vector(w, x, &mut [0])?;
     let [zero, low, above] = [0, low, w - low].map(Nat::small);
     let (high, low) = (extract(&low, &above, x)?, extract(&zero, &low, x)?);
     append(&above, &low, &high)
@@ -303,7 +319,8 @@ fn rotate(w: usize, x: &Nat, low: usize) -> Option<Nat> {
 /// `BitVec.reverse x` (`slean_bit_vec_reverse`).
 pub fn reverse(w: &Nat, x: &Nat) -> Option<Nat> {
     let w = width(w)?;
-    let x = vector(w, x)?;
+    let mut v = [0];
+    let x = vector(w, x, &mut v)?;
     if x.is_empty() {
         return Some(Nat::small(0));
     }
@@ -313,20 +330,23 @@ pub fn reverse(w: &Nat, x: &Nat) -> Option<Nat> {
 /// `BitVec.clz x` (`slean_bit_vec_clz`): how many of its highest bits are 0.
 pub fn clz(w: &Nat, x: &Nat) -> Option<Nat> {
     let w = width(w)?;
-    vector(w, x)?;
-    Some(Nat::small(w - x.bits() as usize))
+    let mut word = [0];
+    let x = vector(w, x, &mut word)?;
+    Some(Nat::small(w - bit_length(x)))
 }
 
 /// `BitVec.ctz x` (`slean_bit_vec_ctz`): how many of its lowest bits are 0.
 pub fn ctz(w: &Nat, x: &Nat) -> Option<Nat> {
     let w = width(w)?;
-    Some(Nat::small(trailing_zeros(&vector(w, x)?).unwrap_or(w)))
+    Some(Nat::small(
+        trailing_zeros(vector(w, x, &mut [0])?).unwrap_or(w),
+    ))
 }
 
 /// `BitVec.cpop x` (`slean_bit_vec_cpop`): how many of its bits are 1.
 pub fn cpop(w: &Nat, x: &Nat) -> Option<Nat> {
     let w = width(w)?;
-    Some(Nat::small(count_ones(&vector(w, x)?)))
+    Some(Nat::small(count_ones(vector(w, x, &mut [0])?)))
 }
 
 /// `BitVec.hash x` (`slean_bit_vec_hash`): its limbs mixed from the highest one down.
@@ -353,7 +373,8 @@ pub fn hash(w: &Nat, x: &Nat) -> u64 {
 /// `BitVec.adc x y c` (`slean_bit_vec_adc`): whether the sum with `c` goes past `w` bits, and what stays of it.
 pub fn adc(w: &Nat, x: &Nat, y: &Nat, c: bool) -> Option<Prod<Boxed<bool>, Nat>> {
     let bits = width(w)?;
-    let (a, b) = (vector(bits, x)?, vector(bits, y)?);
+    let (mut v, mut u) = ([0], [0]);
+    let (a, b) = (vector(bits, x, &mut v)?, vector(bits, y, &mut u)?);
     let mut s = vec![0; a.len().max(b.len()) + 2];
     let n = add_mag_into(&a, &b, &mut s);
     let mut t = vec![0; n + 1];

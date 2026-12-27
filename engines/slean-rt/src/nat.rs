@@ -51,15 +51,26 @@ impl std::ops::Deref for Mag<'_> {
 
 /// A number as the functions here ask for it: its limbs, whether it's below zero (spec 010 FR87), and whether it's boxed.
 #[derive(Clone, Copy)]
-struct Number<'a> {
-    limbs: &'a [u64],
-    below_zero: bool,
-    boxed: bool,
+pub(crate) struct Number<'a> {
+    pub(crate) limbs: &'a [u64],
+    pub(crate) below_zero: bool,
+    pub(crate) boxed: bool,
+}
+
+impl Number<'_> {
+    /// Whether it's a number as Lean makes them: boxed below 2^63, and an object from there on. `unsafe` code can make others (spec 010 FR87): one below
+    /// zero, and an object around a small number, which isn't equal to that one.
+    #[inline(always)]
+    pub(crate) fn is_leans(&self) -> bool {
+        self.boxed
+            || !self.below_zero
+                && (self.limbs.len() > 1 || self.limbs.first().is_some_and(|&x| x >> 63 == 1))
+    }
 }
 
 /// [`Number`] of `n`; a boxed one's limb is put into `word`.
 #[inline(always)]
-fn number<'a>(n: &'a Nat, word: &'a mut [u64; 1]) -> Number<'a> {
+pub(crate) fn number<'a>(n: &'a Nat, word: &'a mut [u64; 1]) -> Number<'a> {
     match n.parts() {
         Some((below_zero, limbs)) => Number {
             limbs,
@@ -116,13 +127,9 @@ fn boxed(n: &Nat) -> bool {
     n.limbs().is_none()
 }
 
-/// Whether `n` is a number as Lean makes them: boxed below 2^63, and an object from there on. `unsafe` code can make others (spec 010 FR87): one below
-/// zero, and an object around a small number, which isn't equal to that one.
+/// Whether `n` is a number as Lean makes them ([`Number::is_leans`]).
 pub(crate) fn is_leans(n: &Nat) -> bool {
-    match n.limbs() {
-        None => true,
-        Some(m) => !n.is_below_zero() && (m.len() > 1 || m.first().is_some_and(|&x| x >> 63 == 1)),
-    }
+    number(n, &mut [0]).is_leans()
 }
 
 fn of(m: &[u64]) -> Nat {

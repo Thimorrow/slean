@@ -13,7 +13,7 @@ equal: `addMag_normal` and `shlMag_normal` say so of sums and shifts to the left
 
 | here | in the code | as read |
 |---|---|---|
-| `Held` | `engines/slean-rt/src/nat.rs` `number` | `f52075a6` |
+| `Held` | `engines/slean-rt/src/nat.rs` `number` | `3977d340` |
 | `Held` | `engines/slean-rt/src/nat.rs` `in_word` | `b43c45c9` |
 | `Held` | `engines/slean-rt/src/nat.rs` `mag` | `a77b568b` |
 | `addMag` | `engines/slean-rt/src/nat.rs` `big_add` | `ec15f95d` |

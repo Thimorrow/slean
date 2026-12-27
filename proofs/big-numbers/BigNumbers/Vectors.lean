@@ -13,38 +13,38 @@ does: `any_bits_are_as_in_stock_lean`, slean-init.)
 |---|---|---|
 | `width` | `engines/slean-rt/src/bits.rs` `width` | `d80958d7` |
 | `x < 2 ^ w` | `engines/slean-rt/src/bits.rs` `has_bits` | `11890feb` |
-| `limbs` | `engines/slean-rt/src/bits.rs` `vector` | `7a0960de` |
+| `limbs` | `engines/slean-rt/src/bits.rs` `vector` | `cd5fe289` |
 | `word` | `engines/slean-rt/src/bits.rs` `word` | `4be3bc3a` |
 | `lowWord` | `engines/slean-rt/src/bits.rs` `low_word` | `2a149c82` |
 | `ofNat` | `engines/slean-rt/src/bits.rs` `of_nat` | `e4c04e14` |
-| `add` | `engines/slean-rt/src/bits.rs` `add` | `6dc62a3b` |
-| `sub` | `engines/slean-rt/src/bits.rs` `sub` | `73d1185e` |
-| `mul` | `engines/slean-rt/src/bits.rs` `mul` | `740091e5` |
-| `neg` | `engines/slean-rt/src/bits.rs` `neg` | `eef16113` |
-| `not` | `engines/slean-rt/src/bits.rs` `not` | `b9998716` |
+| `add` | `engines/slean-rt/src/bits.rs` `add` | `c04e2945` |
+| `sub` | `engines/slean-rt/src/bits.rs` `sub` | `466c4731` |
+| `mul` | `engines/slean-rt/src/bits.rs` `mul` | `6bb7899d` |
+| `neg` | `engines/slean-rt/src/bits.rs` `neg` | `0d3e1070` |
+| `not` | `engines/slean-rt/src/bits.rs` `not` | `810e162b` |
 | `not` of 0 | `engines/slean-rt/src/bits.rs` `all_ones` | `d8bf4e63` |
 | `msb` | `engines/slean-rt/src/bits.rs` `msb` | `2e5990b0` |
-| `toInt` | `engines/slean-rt/src/bits.rs` `to_int` | `23fea1ae` |
+| `toInt` | `engines/slean-rt/src/bits.rs` `to_int` | `6c03e7bd` |
 | `ofInt` | `engines/slean-rt/src/bits.rs` `of_int` | `cf6d382a` |
-| `signedCmp` | `engines/slean-rt/src/bits.rs` `signed_cmp` | `6e62e4d2` |
+| `signedCmp` | `engines/slean-rt/src/bits.rs` `signed_cmp` | `50342941` |
 | `asInt` | `engines/slean-rt/src/bits.rs` `as_int` | `f7e96cec` |
 | `slt` | `engines/slean-rt/src/bits.rs` `slt` | `e9f39263` |
 | `sle` | `engines/slean-rt/src/bits.rs` `sle` | `57ea2fba` |
-| `shiftLeft` | `engines/slean-rt/src/bits.rs` `shift_left` | `a4aac4ad` |
-| `sshiftRight` | `engines/slean-rt/src/bits.rs` `sshift_right` | `e9de4398` |
+| `shiftLeft` | `engines/slean-rt/src/bits.rs` `shift_left` | `cd050f9d` |
+| `sshiftRight` | `engines/slean-rt/src/bits.rs` `sshift_right` | `89a0bd92` |
 | `extractLsb` | `engines/slean-rt/src/bits.rs` `extract` | `122c5b56` |
-| `appendTo` | `engines/slean-rt/src/bits.rs` `append` | `8b501d02` |
-| `signExtend` | `engines/slean-rt/src/bits.rs` `sign_extend` | `da6a036c` |
-| `rotate` | `engines/slean-rt/src/bits.rs` `rotate` | `8c68bccf` |
+| `appendTo` | `engines/slean-rt/src/bits.rs` `append` | `7dfe6378` |
+| `signExtend` | `engines/slean-rt/src/bits.rs` `sign_extend` | `d5f7b5c3` |
+| `rotate` | `engines/slean-rt/src/bits.rs` `rotate` | `22497509` |
 | `n % w` | `engines/slean-rt/src/bits.rs` `remainder` | `8d0adef9` |
 | `rotateLeft` | `engines/slean-rt/src/bits.rs` `rotate_left` | `96586792` |
 | `rotateRight` | `engines/slean-rt/src/bits.rs` `rotate_right` | `bcefb878` |
-| `reversed` | `engines/slean-rt/src/bits.rs` `reverse` | `31d59f28` |
-| `clz` | `engines/slean-rt/src/bits.rs` `clz` | `369d8033` |
-| `ctz` | `engines/slean-rt/src/bits.rs` `ctz` | `44e31e27` |
-| `cpop` | `engines/slean-rt/src/bits.rs` `cpop` | `3e0042af` |
+| `reversed` | `engines/slean-rt/src/bits.rs` `reverse` | `0ebe7f3e` |
+| `clz` | `engines/slean-rt/src/bits.rs` `clz` | `fad25db4` |
+| `ctz` | `engines/slean-rt/src/bits.rs` `ctz` | `f1fba55f` |
+| `cpop` | `engines/slean-rt/src/bits.rs` `cpop` | `e88510e8` |
 | `hash` | `engines/slean-rt/src/bits.rs` `hash` | `4969344d` |
-| `adc` | `engines/slean-rt/src/bits.rs` `adc` | `4161aba8` |
+| `adc` | `engines/slean-rt/src/bits.rs` `adc` | `635760ec` |
 -/
 
 namespace BigNumbers
