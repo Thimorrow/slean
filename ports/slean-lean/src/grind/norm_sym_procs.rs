@@ -923,7 +923,7 @@ pub fn simp_forall(d: &mut SimpM<'_>, e: Expr) -> Res<SResult> {
                 Expr::sort(Level::zero()),
                 info,
             );
-            if crate::meta::meta_basic::exports::is_expr_def_eq(meta(d), ty, expected)? {
+            if crate::meta::meta_basic::is_expr_def_eq(meta(d), ty, expected)? {
                 let t = get_true_expr(sym(d))?;
                 return Ok(step_done(
                     t,

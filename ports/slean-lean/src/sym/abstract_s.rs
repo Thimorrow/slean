@@ -168,8 +168,7 @@ fn mk_binders_fvars_s(s: &mut SymM<'_>, xs: &LArray<Expr>, e: &Expr, lambda: boo
     let mut b = abstract_fvars(s, e, xs)?;
     for i in (0..xs.len()).rev() {
         let x = xs.get(i).expect("in bounds");
-        let decl =
-            crate::meta::meta_basic::exports::fvar_id_get_decl(s.inner_mut(), fvar_id_bang(x))?;
+        let decl = crate::meta::meta_basic::fvar_id_get_decl(s.inner_mut(), &fvar_id_bang(x))?;
         let (user_name, bi, ty) = decl_parts(&decl);
         let ty = abstract_fvars_prefix(s, &ty, i, xs)?;
         b = if lambda {

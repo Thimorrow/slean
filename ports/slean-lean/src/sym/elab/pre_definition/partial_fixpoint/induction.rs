@@ -1059,7 +1059,7 @@ fn derive_partial_correctness_body(
             }
             let e = mk_app_n(e, &adms);
             let e = mk_lambda_fvars(m, motives, e)?;
-            let e = crate::meta::binding::exports::mk_lambda_fvars(
+            let e = crate::meta::binding::mk_lambda_fvars(
                 m,
                 &xs,
                 e,
@@ -1081,8 +1081,8 @@ fn derive_partial_correctness_body(
         })
     })?;
     let e_typ = m.infer_type(e2.clone())?;
-    let e_typ = crate::meta::injective::exports::elim_opt_param(m.inner_mut(), e_typ)?;
-    let e_typ = crate::meta::transform::exports::beta_reduce(m.inner_mut(), e_typ)?;
+    let e_typ = crate::meta::injective::elim_opt_param(m.inner_mut(), &e_typ)?;
+    let e_typ = crate::meta::transform::beta_reduce(m.inner_mut(), &e_typ)?;
     let empty = crate::lean_globals::lean::util::collect_level_params::INST_INHABITED_STATE
         .get()
         .default()
@@ -1353,7 +1353,7 @@ fn derive_induction_body(
         for bs in binders {
             e = mk_lambda_fvars(m, bs, e)?;
         }
-        let e = crate::meta::binding::exports::mk_lambda_fvars(
+        let e = crate::meta::binding::mk_lambda_fvars(
             m,
             &xs,
             e,
@@ -1385,9 +1385,8 @@ fn derive_induction_body(
             info0_value.clone(),
             xs.clone(),
         )?;
-        let body2 = crate::meta::prod_n::exports::strip_projs(&crate::data::vocab::expr3::eta(
-            body.clone(),
-        ));
+        let body2 =
+            crate::meta::prod_n::exports::strip_projs(&crate::data::vocab::expr3::eta(&body));
         let f_insts = |m: &mut MetaM<'_>| -> Res<Vec<Expr>> {
             let mut out = Vec::with_capacity(n_infos);
             for (i, info) in infos.iter().enumerate() {
@@ -1399,7 +1398,7 @@ fn derive_induction_body(
                     f_eta,
                     xs.clone(),
                 )?;
-                out.push(crate::data::vocab::expr3::eta(f_inst));
+                out.push(crate::data::vocab::expr3::eta(&f_inst));
             }
             Ok(out)
         };
@@ -1524,10 +1523,7 @@ fn derive_induction_body(
                     let mut premises2 = Vec::with_capacity(premises.len());
                     for p in premises.iter() {
                         let p = crate::meta::prod_n::exports::reduce_projs(m, p.clone())?;
-                        premises2.push(crate::meta::transform::exports::beta_reduce(
-                            m.inner_mut(),
-                            p,
-                        )?);
+                        premises2.push(crate::meta::transform::beta_reduce(m.inner_mut(), &p)?);
                     }
                     let hyp_names: Vec<Name> =
                         number_names(&nat(n_infos), "hyp").iter().cloned().collect();
@@ -1574,10 +1570,7 @@ fn derive_induction_body(
                         let unfolded = unfold_pred_rel_mutual(m, &eqn_info, &new_concl, false)?;
                         let mut unfolded2 = Vec::with_capacity(unfolded.len());
                         for u in unfolded.iter() {
-                            unfolded2.push(crate::meta::transform::exports::beta_reduce(
-                                m.inner_mut(),
-                                u.clone(),
-                            )?);
+                            unfolded2.push(crate::meta::transform::beta_reduce(m.inner_mut(), &u)?);
                         }
                         let packed = crate::meta::prod_n::exports::pack(
                             m,
@@ -1643,10 +1636,7 @@ fn derive_induction_body(
                         let unfolded = unfold_pred_rel_mutual(m, &eqn_info, &new_body, false)?;
                         let mut unfolded2 = Vec::with_capacity(unfolded.len());
                         for u in unfolded.iter() {
-                            unfolded2.push(crate::meta::transform::exports::beta_reduce(
-                                m.inner_mut(),
-                                u.clone(),
-                            )?);
+                            unfolded2.push(crate::meta::transform::beta_reduce(m.inner_mut(), &u)?);
                         }
                         let new_body = crate::meta::prod_n::exports::pack(
                             m,
@@ -2014,7 +2004,7 @@ fn derive_induction_body(
                             )?;
                             concls.push(mk_app_n(
                                 motive.clone(),
-                                &[crate::data::vocab::expr3::eta(f_inst)],
+                                &[crate::data::vocab::expr3::eta(&f_inst)],
                             ));
                         }
                         let packed_conclusion = crate::meta::prod_n::exports::pack(
@@ -2054,7 +2044,7 @@ fn derive_induction_body(
     crate::core::rt::trace::trace(m, TRACE_PF_INDUCTION.get(), || {
         c(of_str("eTyp last: "), of_expr(&et))
     })?;
-    let e_typ = crate::meta::injective::exports::elim_opt_param(m.inner_mut(), e_typ)?;
+    let e_typ = crate::meta::injective::elim_opt_param(m.inner_mut(), &e_typ)?;
     let empty = crate::lean_globals::lean::util::collect_level_params::INST_INHABITED_STATE
         .get()
         .default()

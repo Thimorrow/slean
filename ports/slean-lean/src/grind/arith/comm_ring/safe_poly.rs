@@ -91,6 +91,7 @@ pub fn poly_mul_mon_m(m: &mut RingM<'_>, p: Poly, k: &Int, mon: Mon) -> Res<Poly
 }
 
 /// `Poly.mulM p₁ p₂`.
+#[lean_obj::lean_export("Lean.Grind.CommRing.Poly.mulM", lends = [0, 1], boxed)]
 pub fn poly_mul_m(m: &mut RingM<'_>, p1: &Poly, p2: &Poly) -> Res<Poly> {
     let cfg = poly_config(m)?;
     match sym_poly::mul(crate::grind::handles::sym(goal(m)), &cfg, p1, p2)? {
@@ -100,6 +101,7 @@ pub fn poly_mul_m(m: &mut RingM<'_>, p1: &Poly, p2: &Poly) -> Res<Poly> {
 }
 
 /// `Poly.combineM p₁ p₂`.
+#[lean_obj::lean_export("Lean.Grind.CommRing.Poly.combineM", lends = [0, 1], boxed)]
 pub fn poly_combine_m(m: &mut RingM<'_>, p1: &Poly, p2: &Poly) -> Res<Poly> {
     let cfg = poly_config(m)?;
     match sym_poly::combine(crate::grind::handles::sym(goal(m)), &cfg, p1, p2)? {
@@ -119,6 +121,7 @@ fn gcd_nat_abs(a: &Int, b: &Int) -> Int {
 }
 
 /// `Poly.spolM p₁ p₂`: the S-polynomial of two non-constant polynomials.
+#[lean_obj::lean_export("Lean.Grind.CommRing.Poly.spolM", lends = [0, 1], boxed)]
 pub fn poly_spol_m(m: &mut RingM<'_>, p1: &Poly, p2: &Poly) -> Res<SPolResult> {
     let (
         PolyView::Add {
@@ -167,6 +170,7 @@ fn ring_var(m: &mut RingM<'_>, x: &Nat) -> Res<lean_types::lean::expr::Expr> {
 }
 
 /// `Mon.findInvNumeralVar? m`: a variable of `m` that is the inverse of a numeral.
+#[lean_obj::lean_export("Lean.Grind.CommRing.Mon.findInvNumeralVar?", lends = [0], boxed, red_arg(x0, x1 borrowed, x2 borrowed, x8 borrowed, x9 borrowed, x10 borrowed, x11 borrowed, void), red_arg_boxed)]
 pub fn mon_find_inv_numeral_var_q(m: &mut RingM<'_>, mon: &Mon) -> Res<LOption<Prod<Nat, Nat>>> {
     let mut cur = mon.clone();
     loop {
@@ -199,6 +203,7 @@ pub fn mon_find_inv_numeral_var_q(m: &mut RingM<'_>, mon: &Mon) -> Res<LOption<P
 }
 
 /// `Poly.findInvNumeralVar? p`.
+#[lean_obj::lean_export("Lean.Grind.CommRing.Poly.findInvNumeralVar?", lends = [0], boxed, red_arg(x0, x1 borrowed, x2 borrowed, x8 borrowed, x9 borrowed, x10 borrowed, x11 borrowed, void), red_arg_boxed)]
 pub fn poly_find_inv_numeral_var_q(m: &mut RingM<'_>, p: &Poly) -> Res<LOption<Prod<Nat, Nat>>> {
     let mut cur = p.clone();
     loop {
@@ -268,6 +273,7 @@ fn simp_go(
 
 /// `Poly.simpM? p₁ p₂`: `p₁` simplified by `p₂ = 0` at its first monomial `p₂`'s leading one
 /// divides.
+#[lean_obj::lean_export("Lean.Grind.CommRing.Poly.simpM?", lends = [0, 1], boxed)]
 pub fn poly_simp_m_q(m: &mut RingM<'_>, p1: &Poly, p2: &Poly) -> Res<LOption<SimpResult>> {
     let PolyView::Add {
         k: k2p,
@@ -292,42 +298,3 @@ pub fn poly_simp_m_q(m: &mut RingM<'_>, p1: &Poly, p2: &Poly) -> Res<LOption<Sim
 }
 
 // C entry signatures (owned arguments where the compiled code passes them owned).
-
-/// `Poly.mulM`'s C entry signature.
-#[lean_obj::lean_export("Lean.Grind.CommRing.Poly.mulM", boxed)]
-pub fn entry_poly_mul_m(m: &mut RingM<'_>, p1: Poly, p2: Poly) -> Res<Poly> {
-    poly_mul_m(m, &p1, &p2)
-}
-/// `Poly.combineM`'s C entry signature.
-#[lean_obj::lean_export("Lean.Grind.CommRing.Poly.combineM", boxed)]
-pub fn entry_poly_combine_m(m: &mut RingM<'_>, p1: Poly, p2: Poly) -> Res<Poly> {
-    poly_combine_m(m, &p1, &p2)
-}
-/// `Poly.spolM`'s C entry signature.
-#[lean_obj::lean_export("Lean.Grind.CommRing.Poly.spolM", boxed)]
-pub fn entry_poly_spol_m(m: &mut RingM<'_>, p1: Poly, p2: Poly) -> Res<SPolResult> {
-    poly_spol_m(m, &p1, &p2)
-}
-/// `Mon.findInvNumeralVar?`'s C entry signature.
-#[lean_obj::lean_export("Lean.Grind.CommRing.Mon.findInvNumeralVar?", boxed, red_arg(x0, x1 borrowed, x2 borrowed, x8 borrowed, x9 borrowed, x10 borrowed, x11 borrowed, void), red_arg_boxed)]
-pub fn entry_mon_find_inv_numeral_var_q(
-    m: &mut RingM<'_>,
-    mon: Mon,
-) -> Res<LOption<Prod<Nat, Nat>>> {
-    mon_find_inv_numeral_var_q(m, &mon)
-}
-/// `Poly.findInvNumeralVar?`'s C entry signature.
-#[lean_obj::lean_export("Lean.Grind.CommRing.Poly.findInvNumeralVar?", boxed, red_arg(x0, x1 borrowed, x2 borrowed, x8 borrowed, x9 borrowed, x10 borrowed, x11 borrowed, void), red_arg_boxed)]
-pub fn entry_poly_find_inv_numeral_var_q(
-    m: &mut RingM<'_>,
-    p: Poly,
-) -> Res<LOption<Prod<Nat, Nat>>> {
-    poly_find_inv_numeral_var_q(m, &p)
-}
-/// `Poly.simpM?`'s C entry signature.
-#[lean_obj::lean_export("Lean.Grind.CommRing.Poly.simpM?", boxed)]
-pub fn entry_poly_simp_m_q(m: &mut RingM<'_>, p1: Poly, p2: Poly) -> Res<LOption<SimpResult>> {
-    // v4.37 holds CommRing's ports (ports-compat.txt), and Rust reaches this one only through held
-    // CommRing ports, so it does not run there (no `if_ge_4_37!` dispatch needed).
-    poly_simp_m_q(m, &p1, &p2)
-}

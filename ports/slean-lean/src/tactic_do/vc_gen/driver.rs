@@ -351,18 +351,18 @@ pub fn elab_invariant(
         let new_ref = slean_init::core_data::init::prelude::replace_ref(&alt, core_ctx.r#ref());
         let core_ctx2 = core_ctx.with_ref(new_ref);
         let mctx = s.inner().ctx().clone();
-        let cfg = crate::meta::basic_state::exports::config_with_key_set_transparency(
+        let cfg = crate::meta::basic_state::config_with_key_set_transparency(
             lean_types::init::meta_types::TransparencyMode::Default,
-            mctx.keyed_config().clone(),
+            &mctx.keyed_config(),
         );
         let mctx2 = mctx.with_keyed_config(cfg);
         {
             let mut m2 = s.inner_mut().map_inner(|core| core.rebind(&core_ctx2));
             let mut m3 = m2.rebind(&mctx2);
-            crate::tactic_meta::elab::tactic::meta::exports::run_tactic(
+            crate::tactic_meta::elab::tactic::meta::run_tactic(
                 &mut m3,
-                mv.clone(),
-                tac,
+                &mv,
+                &tac,
                 crate::tactic_do::vc_gen::solve::term_context_default(),
                 crate::tactic_do::vc_gen::solve::term_state_default(),
             )?;

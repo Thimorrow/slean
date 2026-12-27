@@ -579,7 +579,7 @@ pub mod dict {
         }
         /// `throwError msg` through `MonadError m`.
         pub(crate) fn throw_error(&self, msg: MessageData) -> Obj {
-            crate::env::exception::throw_error(
+            crate::env::exception::throw_with_context(
                 self.monad(),
                 lean_types::lean::exception::MonadError::from_obj(self.at(ERR)),
                 msg,

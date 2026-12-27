@@ -68,7 +68,7 @@ pub fn result_to_simp_goal_result(
             proof: h,
             ..
         } => {
-            let mvar_new = crate::meta::tactic_util::exports::mk_fresh_expr_synthetic_opaque_mvar(
+            let mvar_new = crate::meta::tactic_util::mk_fresh_expr_synthetic_opaque_mvar(
                 s.inner_mut(),
                 target2.clone(),
                 decl.user_name().clone(),

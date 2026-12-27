@@ -377,7 +377,7 @@ fn bv_ac_nfpost_core(d: &mut SimpM<'_>, e: &Expr) -> Res<R> {
         trace(d, META_TACTIC_BV.get(), || {
             of_str("bv_ac_nf ✅️ found `BEq.beq`.")
         })?;
-        let u = crate::meta::dec_level::exports::get_dec_level(d.meta_m_mut(), ty.clone())?;
+        let u = crate::meta::dec_level::get_dec_level(d.meta_m_mut(), &ty)?;
         let p = app(cl(BEQ_BEQ.get(), &[u]), &[&ty, &inst]);
         return canonicalize_with_sharing(d, &p, &lhs, &rhs);
     }
@@ -386,7 +386,7 @@ fn bv_ac_nfpost_core(d: &mut SimpM<'_>, e: &Expr) -> Res<R> {
         trace(d, META_TACTIC_BV.get(), || {
             of_str("bv_ac_nf ✅️ found `Eq`.")
         })?;
-        let u = crate::meta::infer_type::exports::get_level(d.meta_m_mut(), ty.clone())?;
+        let u = crate::meta::infer_type::get_level(d.meta_m_mut(), &ty)?;
         let p = Expr::app(cl(EQ.get(), &[u]), ty);
         return canonicalize_with_sharing(d, &p, &lhs, &rhs);
     }

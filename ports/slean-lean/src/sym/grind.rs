@@ -303,5 +303,5 @@ pub fn entry_goal_internalize_all(g: &mut GrindM<'_>, goal: Goal) -> Res<Goal> {
 /// `goal.assumption`: the goal closed by a hypothesis matching its target.
 #[lean_obj::lean_export("Lean.Meta.Grind.Goal.assumption", boxed)]
 pub fn entry_goal_assumption(m: &mut MetaM<'_>, goal: Goal) -> Res<bool> {
-    crate::meta::meta_tactic::assumption::exports::assumption_core(m, goal.mvar_id().clone())
+    crate::meta::meta_tactic::assumption::assumption_core(m, &goal.mvar_id())
 }

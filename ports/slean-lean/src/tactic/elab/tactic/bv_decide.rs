@@ -1097,7 +1097,7 @@ fn bv_trace_run(
             let m = g.inner_mut().inner_mut().inner_mut();
             let mut haves: Vec<Syntax> = Vec::with_capacity(lemmas.len());
             for lemma in lemmas.iter() {
-                let lemma_stx = crate::pp::delab_basic::entries7::delab_at_meta(
+                let lemma_stx = crate::pp::delab_basic::delab_meta(
                     m,
                     lemma.hyp().r#type().clone(),
                     <lean_types::lean_std::data::tree_map::basic::TreeMap<

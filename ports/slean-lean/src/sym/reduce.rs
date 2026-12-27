@@ -32,7 +32,7 @@ pub fn reduce_beta_q(s: &mut SymM<'_>, e: &Expr) -> Res<LOption<Expr>> {
         return Ok(LOption::none());
     }
     let f = e.get_app_fn();
-    if !crate::data::vocab::expr2::is_head_beta_target_fn(false, f) {
+    if !crate::data::vocab::expr2::head_beta_target_fn(false, f) {
         return Ok(LOption::none());
     }
     let f = f.clone();
@@ -89,8 +89,7 @@ pub fn reduce_zeta_delta_q(
     }
     // v4.37 takes the value through `getLetValueS?`, maximally shared (spec 036 FR4).
     let value = {
-        let decl =
-            crate::meta::meta_basic::exports::fvar_id_get_decl(s.inner_mut(), fvar_id.clone())?;
+        let decl = crate::meta::meta_basic::fvar_id_get_decl(s.inner_mut(), &fvar_id)?;
         match decl.view() {
             LocalDeclView::Ldecl {
                 value,

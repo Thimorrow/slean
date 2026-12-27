@@ -265,7 +265,7 @@ pub fn elim_mutual_recursion(
                 let ty = m.infer_type(f_value.clone())?;
                 let f_type = crate::meta::let_to_have::let_to_have(m, ty)?;
                 let env = m.inner().env();
-                let f_height = crate::env::environment::get_max_height(env, f_value.clone());
+                let f_height = crate::env::environment::max_height(&env, &f_value);
                 let safety = if {
                     use lean_types::lean::elab::decl_modifiers::ModifiersApi;
                     p.modifiers().is_unsafe()
@@ -408,7 +408,7 @@ fn with_fun_types<R>(
         }
         lambda_telescope(m, values[i].clone(), move |m, xs, value| {
             let ty = m.infer_type(value)?;
-            let ty = crate::data::vocab::expr2::head_beta(ty);
+            let ty = crate::data::vocab::expr2::head_beta(&ty);
             let fun_type = mk_lambda_fvars(m, xs, ty)?;
             let name = slean_init::core_data::init::meta::defs::name_append_index_after(
                 FUN_TYPE.get().clone(),
@@ -596,7 +596,7 @@ pub fn infer_rec_arg_pos(
                         );
                             c(
                                 of_str("New recArgInfos "),
-                                crate::data::vocab::message::message_of_format(f),
+                                crate::data::vocab::message::of_format(f),
                             )
                         })?;
                     }

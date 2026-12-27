@@ -1940,7 +1940,7 @@ fn mk_context(
         vr::poly_collect_vars(Poly::cast_ref(k).clone(), s)
     });
     let used = collect_map_vars(&expr_decls, used, |k, s| {
-        vr::expr_collect_vars(LinExpr::cast_ref(k).clone(), s)
+        vr::collect(&LinExpr::cast_ref(k), s)
     });
     let vars2 = found_vars_to_array(&used);
     let var_rename = mk_var_rename(&vars2);

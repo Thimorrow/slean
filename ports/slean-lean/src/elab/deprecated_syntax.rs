@@ -102,16 +102,17 @@ fn state(env: LeanEnvironment) -> Obj {
         .to_env_extension()
         .async_mode()
         .clone();
-    crate::env::env_extension::simple_get_state(
+    crate::env::env_extension::simple_state_ref(
         Inhabited::mk(empty()),
         ext,
-        env,
+        &env,
         &mode,
-        Name::anonymous(),
+        &Name::anonymous(),
     )
 }
 
 /// `isDeprecatedSyntax env kind`: whether `kind` is marked by `deprecated_syntax`.
+#[lean_obj::lean_export("Lean.Elab.isDeprecatedSyntax", boxed)]
 pub fn is_deprecated_syntax(env: LeanEnvironment, kind: &Name) -> bool {
     crate::data::data::name_map::basic::name_map_contains(&state(env), kind)
 }
@@ -238,16 +239,5 @@ fn deprecated_syntax_warning_with_kind(
             stx.clone(),
             m!("syntax '", kind, "' has been deprecated", extra()),
         )),
-    }
-}
-
-/// Exported entry points (Lean's ABI shapes; generated exports call these).
-pub mod exports {
-    use super::*;
-
-    /// `isDeprecatedSyntax env kind`.
-    #[lean_obj::lean_export("Lean.Elab.isDeprecatedSyntax", boxed)]
-    pub fn is_deprecated_syntax(env: LeanEnvironment, kind: &Name) -> bool {
-        super::is_deprecated_syntax(env, kind)
     }
 }

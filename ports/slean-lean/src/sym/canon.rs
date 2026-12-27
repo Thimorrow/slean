@@ -299,18 +299,16 @@ pub fn should_canon(
         } else if pinfo.is_prop() {
             return Ok(ShouldCanonResult::Visit);
         } else if pinfo.binder_info() == BinderInfo::Implicit {
-            return Ok(
-                if crate::meta::infer_type::exports::is_type_former(m, arg.clone())? {
-                    ShouldCanonResult::CanonType
-                } else {
-                    ShouldCanonResult::CanonImplicit
-                },
-            );
+            return Ok(if crate::meta::infer_type::is_type_former(m, &arg)? {
+                ShouldCanonResult::CanonType
+            } else {
+                ShouldCanonResult::CanonImplicit
+            });
         }
     }
     if crate::meta::infer_type::is_prop(m, arg)? {
         Ok(ShouldCanonResult::Visit)
-    } else if crate::meta::infer_type::exports::is_type_former(m, arg.clone())? {
+    } else if crate::meta::infer_type::is_type_former(m, &arg)? {
         Ok(ShouldCanonResult::CanonType)
     } else {
         Ok(ShouldCanonResult::Visit)
@@ -400,7 +398,10 @@ pub fn canon(s: &mut SymM<'_>, it: bool, e: &Expr) -> Res<Expr> {
         ExprView::Proj { .. } => with_caching(s, it, e, |s| canon_proj(s, it, e)),
         ExprView::Mdata { expr, .. } => {
             let b = canon(s, it, expr)?;
-            Ok(crate::data::vocab::expr_odb::more_entries::update_mdata_bang_impl(e.clone(), b))
+            Ok(crate::data::vocab::expr_odb::update_mdata_bang_impl(
+                e.clone(),
+                b,
+            ))
         }
         _ => Ok(e.clone()),
     }
@@ -851,14 +852,14 @@ fn canon_app_and_post(s: &mut SymM<'_>, it: bool, e: &Expr) -> Res<Expr> {
 /// `canon.canonMatch e`.
 fn canon_match(s: &mut SymM<'_>, it: bool, e: &Expr) -> Res<Expr> {
     if let ReduceMatcherResultView::Reduced { val } =
-        crate::meta::whnf::exports::reduce_matcher_q(meta(s), e)?.view()
+        crate::meta::whnf::reduce_matcher_q(meta(s), e)?.view()
     {
         let v = val.clone();
         return canon(s, it, &v);
     }
     let e = canon_app_default(s, it, e)?;
     if let ReduceMatcherResultView::Reduced { val } =
-        crate::meta::whnf::exports::reduce_matcher_q(meta(s), &e)?.view()
+        crate::meta::whnf::reduce_matcher_q(meta(s), &e)?.view()
     {
         let v = val.clone();
         return canon(s, it, &v);
@@ -879,13 +880,13 @@ fn canon_app(s: &mut SymM<'_>, it: bool, e: &Expr) -> Res<Expr> {
     }
     let f = e.get_app_fn().clone();
     if matches!(f.view(), ExprView::Lam { .. }) && it {
-        return canon(s, it, &crate::data::vocab::expr2::head_beta(e.clone()));
+        return canon(s, it, &crate::data::vocab::expr2::head_beta(&e));
     }
     let ExprView::Const { decl_name, .. } = f.view() else {
         return canon_app_and_post(s, it, e);
     };
     let env = meta(s).inner().env();
-    if crate::meta_match::match_::matcher_info::exports::is_matcher_core(env, decl_name.clone()) {
+    if crate::meta_match::match_::matcher_info::is_matcher_core(&env, &decl_name) {
         canon_match(s, it, e)
     } else {
         canon_app_and_post(s, it, e)
@@ -896,7 +897,7 @@ fn canon_app(s: &mut SymM<'_>, it: bool, e: &Expr) -> Res<Expr> {
 fn canon_proj(s: &mut SymM<'_>, it: bool, e: &Expr) -> Res<Expr> {
     let pe = crate::data::vocab::expr::proj_expr_bang(e);
     let pe2 = canon(s, it, &pe)?;
-    let e = crate::data::vocab::expr_odb::more_entries::update_proj_bang_impl(e.clone(), pe2);
+    let e = crate::data::vocab::expr_odb::update_proj_bang_impl(e.clone(), pe2);
     Ok(
         crate::meta::whnf::exports::reduce_proj_q(meta(s), e.clone())?
             .get()

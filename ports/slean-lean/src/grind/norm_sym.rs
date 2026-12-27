@@ -144,8 +144,7 @@ pub fn mk_norm_sym_theorems(
     }
     for decl_name in to_unfold {
         let env = crate::core::rt::core_m::CoreOps::env(m.inner_mut()).clone();
-        if (crate::env::reducibility_attrs::get_reducibility_status_core_ex(env, decl_name.clone())
-            as u8)
+        if (crate::env::reducibility_attrs::get_reducibility_status_core(&env, &decl_name) as u8)
             == 0
         {
             continue;

@@ -333,9 +333,9 @@ pub fn sym_by_contradiction(s: &mut SymM<'_>, goal: MVarId) -> Res<(Vec<FVarId>,
         };
     let g = goal.clone();
     with_mvar_context(s, &g, move |s| {
-        let goal_type = crate::meta::tactic_util::exports::get_type(s.inner_mut(), goal.clone())?;
+        let goal_type = crate::meta::tactic_util::get_type(s.inner_mut(), &goal)?;
         if !crate::meta::infer_type::exports::is_prop(s.inner_mut(), goal_type.clone())? {
-            let goal = crate::meta::meta_tactic::apply::exports::exfalso(s.inner_mut(), goal)?;
+            let goal = crate::meta::meta_tactic::apply::exfalso(s.inner_mut(), &goal)?;
             let goal = crate::sym::util::preprocess_mvar(s, goal)?;
             return Ok((fvar_ids, goal));
         }

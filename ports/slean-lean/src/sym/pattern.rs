@@ -115,7 +115,7 @@ fn level_mvar_is_assigned(m: &mut MetaM<'_>, id: &LevelMVarId) -> bool {
 /// `isLevelMVarAssignable mvarId`: its depth is at least the context's level-assignment depth.
 fn is_level_mvar_assignable(m: &mut MetaM<'_>, id: &LevelMVarId) -> bool {
     let mctx = m.mctx();
-    let decl = crate::data::vocab::metavar_context::get_level_decl(&mctx, id.clone());
+    let decl = crate::data::vocab::metavar_context::get_level_decl(&mctx, &id);
     decl.depth() >= mctx.level_assign_depth()
 }
 

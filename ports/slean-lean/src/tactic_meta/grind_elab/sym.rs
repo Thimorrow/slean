@@ -67,7 +67,7 @@ pub fn eval_intro_core(t: &mut GrindTacticM<'_>, internalize: bool, ids: &[Synta
                 names.push(get_id(&x));
             } else {
                 names.push(
-                    crate::tactic::meta::tactic::intro::exports::mk_fresh_binder_name_for_tactic(
+                    crate::meta::meta_tactic::intro::mk_fresh_binder_name_for_tactic(
                         meta(t),
                         H.get().clone(),
                     )?,
@@ -194,7 +194,7 @@ pub fn eval_sym_by_contra(t: &mut GrindTacticM<'_>, _stx: &Syntax) -> Res<()> {
     let mvar_id = if crate::meta::infer_type::exports::is_prop(meta(t), target)? {
         goal.mvar_id().clone()
     } else {
-        crate::tactic::meta::tactic::apply::exports::exfalso(meta(t), goal.mvar_id().clone())?
+        crate::meta::meta_tactic::apply::exfalso(meta(t), &goal.mvar_id())?
     };
     let Some(mvar_id) = crate::grind::util::mvar_id_by_contra_q(meta(t), mvar_id)?
         .get()
@@ -707,9 +707,9 @@ pub fn eval_sym_simp(t: &mut GrindTacticM<'_>, stx: Syntax) -> Res<()> {
             ::lean_obj::retype(lift_grind_m(t, move |g| {
                 let mv2 = mv.clone();
                 grind_with_mvar_context(g, &mv, move |g| {
-                    let target = crate::tactic::meta::tactic::util::exports::get_type(
+                    let target = crate::meta::tactic_util::get_type(
                         g.inner_mut().inner_mut().inner_mut(),
-                        mv2,
+                        &mv2,
                     )?;
                     crate::sym::simp::simp_m::entry_simp_m_run(
                         g.inner_mut().inner_mut(),

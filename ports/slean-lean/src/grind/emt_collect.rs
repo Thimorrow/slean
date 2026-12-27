@@ -1015,7 +1015,7 @@ pub fn get_pattern_arg_kinds(
                 PatternArgKind::Relevant
             } else if crate::grind::meta_calls::is_proof(m, x.clone())? {
                 PatternArgKind::Proof
-            } else if crate::meta::infer_type::exports::is_type_former(m, x.clone())? {
+            } else if crate::meta::infer_type::is_type_former(m, &x)? {
                 match pinfos.get(idx) {
                     Some(true) => PatternArgKind::TypeFormer,
                     Some(false) => PatternArgKind::Relevant,

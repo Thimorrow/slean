@@ -160,7 +160,7 @@ fn lift_io<T>(
         let rf = crate::tactic_meta::grind_elab::runtime::core_ctx(t)
             .r#ref()
             .clone();
-        let msg = crate::data::vocab::message::message_of_format(Format::text(
+        let msg = crate::data::vocab::message::of_format(Format::text(
             slean_init::system::init::system::io_error::to_string(err),
         ));
         lean_types::lean::exception::Exception::error(rf, msg)
@@ -539,7 +539,7 @@ fn bv_trace_have(
     use lean_types::lean::meta::tactic::bv_decide::normalize::basic::HypApi as _;
     use lean_types::lean::meta::tactic::bv_decide::prover::cegar::basic::CegarHypApi as _;
     use slean_rt::containers::TreeMapExt as _;
-    let lemma_stx = crate::pp::delab_basic::entries7::delab_at_meta(
+    let lemma_stx = crate::pp::delab_basic::delab_meta(
         m,
         lemma.hyp().r#type().clone(),
         lean_types::lean_std::data::tree_map::basic::TreeMap::empty(),

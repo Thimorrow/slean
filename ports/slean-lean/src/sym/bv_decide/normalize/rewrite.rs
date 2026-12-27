@@ -310,12 +310,14 @@ pub fn rewrite_rules_pass() -> lean_types::lean::meta::tactic::bv_decide::normal
     boxed
 )]
 pub fn rewrite_rules_stats_header(_m: &mut PreProcessM<'_>, _unit: &Obj) -> Result<Obj, Obj> {
-    Ok(crate::data::vocab::message::message_of_format(
-        lean_types::init::data::format::basic::Format::text(lean_obj::LString::new(
-            "rewriteRules simproc statistics:",
-        )),
+    Ok(
+        crate::data::vocab::message::of_format(
+            lean_types::init::data::format::basic::Format::text(lean_obj::LString::new(
+                "rewriteRules simproc statistics:",
+            )),
+        )
+        .into_obj(),
     )
-    .into_obj())
 }
 
 /// `rewriteRulesPass._lam_1 e`: the simp methods' `pre`, `simpControl e` with `done` cleared so

@@ -1110,7 +1110,7 @@ pub fn without_share_common_checks(
 #[lean_obj::lean_export("Lean.Meta.Sym.instInhabitedSymM._redArg", world, boxed)]
 pub fn inst_inhabited_sym_m_red_arg() -> lean_obj::Obj {
     lean_obj::closure::Closure::from_monadic_fn_with::<lean_types::monad::SymFamily>(vec![], 0, |s, _, _| {
-        throw_error::<lean_obj::Obj>(s, crate::data::vocab::message::message_of_format(<lean_types::init::data::format::basic::Format as lean_types::init::data::format::basic::FormatApi>::text(
+        throw_error::<lean_obj::Obj>(s, crate::data::vocab::message::of_format(<lean_types::init::data::format::basic::Format as lean_types::init::data::format::basic::FormatApi>::text(
             lean_obj::LString::new("<SymM default value>"),
         )))
         .map_err(lean_obj::Value::into_obj)

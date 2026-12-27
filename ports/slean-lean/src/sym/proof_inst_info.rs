@@ -54,7 +54,7 @@ pub fn preprocess_type(
     // there: Rust callers reach its compiled original, `num? := none`.
 
     let ty = crate::sym::sym_m::unfold_reducible(m, ty)?;
-    let ty = crate::meta::transform::exports::beta_reduce(m.inner_mut(), ty)?;
+    let ty = crate::meta::transform::beta_reduce(m.inner_mut(), &ty)?;
     let ty = if zeta_reduce_lhs_only {
         let outer = ty.clone();
         m.forall_telescope(ty, false, move |m, xs, body| {
@@ -63,20 +63,14 @@ pub fn preprocess_type(
             let body = cleanup_annotations(&body);
             let xs = LArray::from_vec(xs.to_vec());
             if let Some((f, args)) = app_of_arity(&body, EQ.get(), 3) {
-                let lhs = crate::meta::transform::exports::zeta_reduce(
-                    m,
-                    args[1].clone(),
-                    zeta_delta,
-                    true,
-                    true,
-                )?;
+                let lhs = crate::meta::transform::zeta_reduce(m, &args[1], zeta_delta, true, true)?;
                 let e = Expr::app(
                     Expr::app(Expr::app(f.clone(), args[0].clone()), lhs),
                     args[2].clone(),
                 );
                 // `mkForallFVars xs e` (usedOnly false; usedLetOnly and generalizeNondepLet true;
                 // binderInfoForMVars `.implicit`).
-                return crate::meta::binding::exports::mk_forall_fvars(
+                return crate::meta::binding::mk_forall_fvars(
                     m,
                     &xs,
                     e,
@@ -87,15 +81,9 @@ pub fn preprocess_type(
                 );
             }
             if let Some((f, args)) = app_of_arity(&body, IFF.get(), 2) {
-                let lhs = crate::meta::transform::exports::zeta_reduce(
-                    m,
-                    args[0].clone(),
-                    zeta_delta,
-                    true,
-                    true,
-                )?;
+                let lhs = crate::meta::transform::zeta_reduce(m, &args[0], zeta_delta, true, true)?;
                 let e = Expr::app(Expr::app(f.clone(), lhs), args[1].clone());
-                return crate::meta::binding::exports::mk_forall_fvars(
+                return crate::meta::binding::mk_forall_fvars(
                     m,
                     &xs,
                     e,
@@ -105,10 +93,10 @@ pub fn preprocess_type(
                     lean_types::lean::expr::BinderInfo::from_repr(1),
                 );
             }
-            crate::meta::transform::exports::zeta_reduce(m, outer, zeta_delta, true, true)
+            crate::meta::transform::zeta_reduce(m, &outer, zeta_delta, true, true)
         })?
     } else {
-        crate::meta::transform::exports::zeta_reduce(m, ty, zeta_delta, true, true)?
+        crate::meta::transform::zeta_reduce(m, &ty, zeta_delta, true, true)?
     };
     eta_reduce_all(m.inner_mut(), ty)
 }

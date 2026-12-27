@@ -94,7 +94,7 @@ pub fn process_param_let(m: &mut MetaM<'_>, e: &Expr) -> Res<Expr> {
             let e2 = crate::data::vocab::expr3::update_let_e_bang(e.clone(), t, v2, b);
             return process_param_let(m, &e2);
         }
-        let u = crate::meta::infer_type::exports::get_level(m, t.clone())?;
+        let u = crate::meta::infer_type::get_level(m, &t)?;
         let wf = Expr::app(
             Expr::app(
                 Expr::r#const(
@@ -472,7 +472,7 @@ pub mod simprocs {
         let ma2 = ma
             .with_discrs(LArray::from_vec(discrs2))
             .with_alts(LArray::from_vec(alts2));
-        let e2 = crate::meta_match::match_::matcher_app::basic::exports::to_expr(ma2);
+        let e2 = crate::meta_match::match_::matcher_app::basic::to_expr(&ma2);
         Ok(TransformStep::r#continue(lean_types::Option::some(e2)))
     }
 

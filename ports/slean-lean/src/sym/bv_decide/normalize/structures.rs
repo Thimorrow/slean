@@ -204,8 +204,8 @@ fn get_const_val(
 /// the ext theorems of `declName`.
 fn mk_const_app_with_mvars(m: &mut lean_types::monad::MetaM<'_>, decl_name: Name) -> Res<Expr> {
     use lean_types::ProdApi;
-    let c = crate::meta::meta_basic::exports::mk_const_with_fresh_mvar_levels(m, decl_name)?;
-    let ty = crate::meta::infer_type::exports::infer_type_imp(m, c.clone())?;
+    let c = crate::meta::meta_basic::mk_const_with_fresh_mvar_levels(m, &decl_name)?;
+    let ty = crate::meta::infer_type::infer_type_imp(m, c.clone())?;
     let r = crate::meta::meta_telescope::exports::forall_meta_telescope_reducing(
         m,
         ty,

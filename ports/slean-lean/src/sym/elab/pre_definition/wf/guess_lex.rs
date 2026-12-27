@@ -101,7 +101,7 @@ pub fn may_omit_size_of(m: &mut MetaM<'_>, is_mutual: bool, args: &[Expr], x: &E
         if crate::data::vocab::expr2::has_any_fvar(t.clone(), p.into_obj()) {
             return Ok(false);
         }
-        let u = crate::meta::infer_type::exports::get_level(m, t.clone())?;
+        let u = crate::meta::infer_type::get_level(m, &t)?;
         let wfi = crate::meta::synth_instance::synth_instance(
             m,
             Expr::app(cst(WF_REL.get(), vec![u.clone()]), t.clone()),
@@ -415,7 +415,7 @@ pub fn saved_local_context_create(
     };
     let lctx = m.lctx().clone();
     let insts = m.local_instances().clone();
-    let st = crate::meta::basic_state::exports::save_state(m)?;
+    let st = crate::meta::basic_state::save_state(m)?;
     Ok(SavedLocalContext::mk(lctx, insts, st))
 }
 
@@ -471,13 +471,9 @@ pub fn filter_subsumed(
             {
                 let lci = ri.ctxt().saved_local_context();
                 let lcj = rj.ctxt().saved_local_context();
-                if crate::data::vocab::local_context::odb_entries::is_sub_prefix_of(
-                    lci, lcj, &empty,
-                ) {
+                if crate::data::vocab::local_context::is_sub_prefix_of(lci, lcj, &empty) {
                     keep_j = false;
-                } else if crate::data::vocab::local_context::odb_entries::is_sub_prefix_of(
-                    lcj, lci, &empty,
-                ) {
+                } else if crate::data::vocab::local_context::is_sub_prefix_of(lcj, lci, &empty) {
                     keep_i = false;
                 }
             }
@@ -1268,16 +1264,16 @@ fn saved_local_context_run_with<T>(
     k: impl FnOnce(&mut MetaM<'_>) -> Res<T>,
 ) -> Res<T> {
     use lean_types::lean::elab::pre_definition::wf::guess_lex::SavedLocalContextApi;
-    let s = crate::meta::basic_state::exports::save_state(m)?;
+    let s = crate::meta::basic_state::save_state(m)?;
     let r = m.with_local_context(
         slc.saved_local_context().clone(),
         slc.saved_local_instances().clone(),
         |m| -> Res<T> {
-            crate::meta::basic_state::exports::saved_state_restore(m, slc.saved_state().clone())?;
+            crate::meta::basic_state::saved_state_restore(m, &slc.saved_state())?;
             k(m)
         },
     );
-    crate::meta::basic_state::exports::saved_state_restore(m, s)?;
+    crate::meta::basic_state::saved_state_restore(m, &s)?;
     r
 }
 
@@ -1782,7 +1778,7 @@ pub fn collect_rec_calls(
 ) -> Res<LArray<lean_types::lean::elab::pre_definition::wf::guess_lex::RecCallWithContext>> {
     use crate::core::rt::message::{indent_expr, of_expr, of_str};
     use crate::sym::elab::pre_definition::util::c;
-    let s = crate::meta::basic_state::exports::save_state(m)?;
+    let s = crate::meta::basic_state::save_state(m)?;
     let r = (|| -> Res<LArray<_>> {
         crate::elab::pre_definition::basic::add_as_axiom(m, &unary_pre_def)?;
         let num_fixed = fixed_param_perms.num_fixed().to_u64().unwrap_or(u64::MAX) as usize;
@@ -1893,7 +1889,7 @@ pub fn collect_rec_calls(
             },
         )
     })();
-    crate::meta::basic_state::exports::saved_state_restore(m, s)?;
+    crate::meta::basic_state::saved_state_restore(m, &s)?;
     r
 }
 
@@ -2049,7 +2045,7 @@ pub fn guess_lex(
                 c(
                     c(
                         of_text("Could not find a decreasing measure.\n"),
-                        crate::data::vocab::message::message_of_format(explanation),
+                        crate::data::vocab::message::of_format(explanation),
                     ),
                     of_text("\n"),
                 ),
@@ -2173,7 +2169,7 @@ pub fn eval_rec_call(
             );
             crate::core::rt::trace::trace(m, ELAB_DEFINITION_WF_TRACE.get(), || {
                 let nat = |n: &Nat| {
-                    crate::data::vocab::message::message_of_format(
+                    crate::data::vocab::message::of_format(
                         lean_types::init::data::format::basic::Format::text(
                             lean_obj::LString::new(&n.to_string()),
                         ),
@@ -2218,7 +2214,7 @@ pub fn eval_rec_call(
                         crate::sym::elab::pre_definition::util::c(
                             crate::sym::elab::pre_definition::util::c(
                                 of_str("Goal for "),
-                                crate::data::vocab::message::message_of_format(
+                                crate::data::vocab::message::of_format(
                                     lean_types::init::data::format::basic::Format::text(
                                         lean_obj::LString::new(rel_string(rel)),
                                     ),
@@ -2230,9 +2226,9 @@ pub fn eval_rec_call(
                     )
                 })?;
             }
-            crate::meta::check::exports::check(
+            crate::meta::check::check(
                 m,
-                goal_expr.clone(),
+                &goal_expr,
                 lean_types::init::meta_types::TransparencyMode::from_repr(0),
             )?;
             let mvar = crate::meta::meta_basic::mk_fresh_expr_mvar(
@@ -2250,7 +2246,7 @@ pub fn eval_rec_call(
             )?;
             let attempt = (|| -> Res<()> {
                 if rel == GuessLexRel::Eq {
-                    crate::meta::meta_tactic::refl::exports::refl(m, mvar_id.clone(), true)?;
+                    crate::meta::meta_tactic::refl::refl(m, &mvar_id, true)?;
                 } else {
                     let caller_name = caller_name.clone();
                     let d = decr_tactic_q.clone();
@@ -2315,7 +2311,7 @@ pub fn eval_rec_call(
                                     crate::sym::elab::pre_definition::util::c(
                                         crate::sym::elab::pre_definition::util::c(
                                             of_str("Did not find "),
-                                            crate::data::vocab::message::message_of_format(
+                                            crate::data::vocab::message::of_format(
                                                 lean_types::init::data::format::basic::Format::text(
                                                     lean_obj::LString::new(rel_string(rel)),
                                                 ),

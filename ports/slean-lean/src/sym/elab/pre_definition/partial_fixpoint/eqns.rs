@@ -65,7 +65,7 @@ pub fn delta_lhs_until_fix(
     mvar_id: &MVarId,
 ) -> Res<MVarId> {
     ::lean_obj::retype_result(with_context(m, mvar_id, |m| {
-        let target = crate::meta::tactic_util::exports::get_type_prime(m, mvar_id.clone())?;
+        let target = crate::meta::tactic_util::get_type_prime(m, &mvar_id)?;
         let Some((_, lhs, rhs)) = eq_q(&target) else {
             let msg = lean_types::Option::some(of_str("equality expected"));
             return crate::meta::tactic_util::exports::throw_tactic_ex(
@@ -93,7 +93,7 @@ pub fn delta_lhs_until_fix(
             false,
         )?;
         let eq = crate::meta::app_builder::exports::mk_eq(m, lhs2, rhs)?;
-        crate::meta::meta_tactic::replace::exports::replace_target_def_eq(m, mvar_id.clone(), eq)
+        crate::meta::meta_tactic::replace::replace_target_def_eq(m, &mvar_id, eq)
     }))
 }
 
@@ -128,7 +128,7 @@ pub fn rw_fix_under(m: &mut MetaM<'_>, lhs: &Expr) -> Res<Expr> {
         ExprView::Proj { r#struct, .. } => {
             let s = r#struct.clone();
             let st = m.infer_type(s.clone())?;
-            let body = crate::data::vocab::expr_odb::more_entries::update_proj_bang_impl(
+            let body = crate::data::vocab::expr_odb::update_proj_bang_impl(
                 lhs.clone(),
                 Expr::bvar(Nat::small(0)),
             );
@@ -155,7 +155,7 @@ pub fn rw_fix_eq(m: &mut MetaM<'_>, mvar_id: &MVarId) -> Res<MVarId> {
     const DECL: &str =
         "_private.Lean.Elab.PreDefinition.PartialFixpoint.Eqns.0.Lean.Elab.PartialFixpoint.rwFixEq";
     with_context(m, mvar_id, |m| {
-        let target = crate::meta::tactic_util::exports::get_type_prime(m, mvar_id.clone())?;
+        let target = crate::meta::tactic_util::get_type_prime(m, &mvar_id)?;
         let Some((_, lhs, rhs)) = eq_q(&target) else {
             return unreachable_at(DECL, "113:41");
         };
@@ -191,7 +191,7 @@ pub fn rw_fix_eq_with(
 ) -> Res<MVarId> {
     const DECL: &str = "_private.Lean.Elab.PreDefinition.PartialFixpoint.Eqns.0.Lean.Elab.PartialFixpoint.rwFixEqWith";
     ::lean_obj::retype_result(with_context(m, mvar_id, |m| {
-        let target = crate::meta::tactic_util::exports::get_type_prime(m, mvar_id.clone())?;
+        let target = crate::meta::tactic_util::get_type_prime(m, &mvar_id)?;
         let Some((_, lhs, rhs)) = eq_q(&target) else {
             return unreachable_at(DECL, "128:41");
         };
@@ -225,7 +225,7 @@ pub fn rw_fix_eq_with(
             .map(lean_obj::Value::from_obj);
         };
         let pt = m.infer_type(packed.clone())?;
-        let abst = crate::meta::kabstract::exports::kabstract(m, lhs.clone(), packed.clone(), {
+        let abst = crate::meta::kabstract::kabstract(m, &lhs, &packed, &{
             use lean_types::init::meta_types::OccurrencesApi;
             lean_types::init::meta_types::Occurrences::all()
         })?;
@@ -241,7 +241,7 @@ pub fn rw_fix_eq_with(
         };
         let eq = crate::meta::app_builder::exports::mk_eq(
             m,
-            crate::data::vocab::expr2::head_beta(lhs_new),
+            crate::data::vocab::expr2::head_beta(&lhs_new),
             rhs,
         )?;
         let mvar_new = crate::meta::imports::mk_fresh_expr_mvar(
@@ -570,12 +570,11 @@ fn mk_unfold_eq_do_realize(
                 let ty = crate::meta::app_builder::exports::mk_eq(m, lhs, body)?;
                 let goal = m.with_new_mctx_depth(false, |m| {
                     let r = (|| -> Res<Expr> {
-                        let goal =
-                            crate::meta::tactic_util::exports::mk_fresh_expr_synthetic_opaque_mvar(
-                                m,
-                                ty.clone(),
-                                Name::anonymous(),
-                            )?;
+                        let goal = crate::meta::tactic_util::mk_fresh_expr_synthetic_opaque_mvar(
+                            m,
+                            ty.clone(),
+                            Name::anonymous(),
+                        )?;
                         let mvar_id = crate::data::vocab::expr::mvar_id_bang(&goal);
                         let g = mvar_id.clone();
                         trace_pf(m, || {
@@ -639,13 +638,7 @@ fn mk_unfold_eq_do_realize(
                                             false,
                                         )
                                     },
-                                    &|m| {
-                                        crate::meta::meta_tactic::refl::exports::refl(
-                                            m,
-                                            mvar_id.clone(),
-                                            true,
-                                        )
-                                    },
+                                    &|m| crate::meta::meta_tactic::refl::refl(m, &mvar_id, true),
                                 )
                             },
                         )?;

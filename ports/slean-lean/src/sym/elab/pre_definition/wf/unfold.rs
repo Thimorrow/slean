@@ -38,7 +38,7 @@ fn eq_q(e: &Expr) -> Option<(Expr, Expr, Expr)> {
 )]
 pub fn rw_fix_eq(m: &mut MetaM<'_>, mvar_id: &MVarId) -> Res<MVarId> {
     ::lean_obj::retype_result(with_context(m, mvar_id, |m| {
-        let target = crate::meta::tactic_util::exports::get_type_prime(m, mvar_id.clone())?;
+        let target = crate::meta::tactic_util::get_type_prime(m, &mvar_id)?;
         let Some((_, lhs, rhs)) = eq_q(&target) else {
             crate::sym::sym_m::lean_panic(
                 "PANIC at _private.Lean.Elab.PreDefinition.WF.Unfold.0.Lean.Elab.WF.rwFixEq Lean.Elab.PreDefinition.WF.Unfold:34:41: unreachable code has been reached",
@@ -150,7 +150,7 @@ pub fn split_match_or_cases_on(
     if {
         use crate::core::rt::core_m::CoreOps;
         let env = m.inner().env();
-        crate::meta_match::match_::matcher_info::exports::is_matcher_app_core(env, e)
+        crate::meta_match::match_::matcher_info::is_matcher_app_core(&env, e)
     } {
         return crate::tactic::meta::tactic::split::exports::split_match(
             m,
@@ -174,7 +174,7 @@ pub fn split_match_or_cases_on(
         ));
     }
     let fvar = crate::data::vocab::expr::fvar_id_bang(&discr);
-    let subgoals = crate::tactic::meta::tactic::cases::exports::mvar_cases(
+    let subgoals = crate::tactic::meta::tactic::cases::exports::cases(
         m,
         mvar_id.clone(),
         fvar,
@@ -303,12 +303,11 @@ pub fn mk_binary_unfold_eq(
                         xs,
                     );
                     let ty = crate::meta::app_builder::exports::mk_eq(m, lhs, body)?;
-                    let main =
-                        crate::meta::tactic_util::exports::mk_fresh_expr_synthetic_opaque_mvar(
-                            m,
-                            ty.clone(),
-                            Name::anonymous(),
-                        )?;
+                    let main = crate::meta::tactic_util::mk_fresh_expr_synthetic_opaque_mvar(
+                        m,
+                        ty.clone(),
+                        Name::anonymous(),
+                    )?;
                     let mvar_id = crate::data::vocab::expr::mvar_id_bang(&main);
                     // unfold the function
                     let mvar_id = crate::elab::pre_definition::eqns_utils::delta_lhs(m, mvar_id)?;
@@ -316,11 +315,11 @@ pub fn mk_binary_unfold_eq(
                         ApplyConfig, ApplyConfigApi, ApplyNewGoals,
                     };
                     let cfg = ApplyConfig::mk(ApplyNewGoals::NonDependentFirst, true, false, true);
-                    let mvar_ids = crate::meta::meta_tactic::apply::exports::apply_const(
+                    let mvar_ids = crate::meta::meta_tactic::apply::apply_const(
                         m,
-                        mvar_id.clone(),
-                        unary_eq_name.clone(),
-                        cfg,
+                        &mvar_id,
+                        &unary_eq_name,
+                        &cfg,
                     )?;
                     use lean_types::ListApi;
                     if mvar_ids.iter().next().is_some() {
@@ -413,12 +412,11 @@ pub fn mk_unfold_eq(
                             xs,
                         );
                         let ty = crate::meta::app_builder::exports::mk_eq(m, lhs, body)?;
-                        let main =
-                            crate::meta::tactic_util::exports::mk_fresh_expr_synthetic_opaque_mvar(
-                                m,
-                                ty.clone(),
-                                Name::anonymous(),
-                            )?;
+                        let main = crate::meta::tactic_util::mk_fresh_expr_synthetic_opaque_mvar(
+                            m,
+                            ty.clone(),
+                            Name::anonymous(),
+                        )?;
                         let mvar_id = crate::data::vocab::expr::mvar_id_bang(&main);
                         let extra = crate::simp::types::exports::result_add_extra_args(
                             m,
@@ -431,8 +429,8 @@ pub fn mk_unfold_eq(
                             true,
                         );
                         let proof = crate::simp::types::exports::mk_congr(m, head, extra)?;
-                        let mvar_id = crate::simp::main::exports::apply_simp_result_to_target(
-                            m, mvar_id, &ty, proof,
+                        let mvar_id = crate::simp::main::apply_simp_result_to_target(
+                            m, mvar_id, &ty, &proof,
                         )?;
                         let mvar_id = if *pre_def.decl_name() != unary_pre_def_name {
                             crate::elab::pre_definition::eqns_utils::delta_lhs(m, mvar_id)?
@@ -635,7 +633,7 @@ fn mk_match_arg_pusher_body(
                             m,
                             motive.clone(),
                             num_discrs,
-                            |m, _, motive_body| crate::meta::infer_type::exports::get_level(m, motive_body),
+                            |m, _, motive_body| crate::meta::infer_type::get_level(m, &motive_body),
                         )?;
                         let mut us: Vec<Name> = level_params.iter().cloned().collect();
                         us.push(u.clone());
@@ -730,7 +728,7 @@ fn mk_match_arg_pusher_body(
                                 );
                                 let lhs = Expr::app(lhs, extra_arg);
                                 let goal = crate::meta::app_builder::exports::mk_eq(m, lhs, rhs.clone())?;
-                                let value = crate::meta::tactic_util::exports::mk_fresh_expr_synthetic_opaque_mvar(
+                                let value = crate::meta::tactic_util::mk_fresh_expr_synthetic_opaque_mvar(
                                     m,
                                     goal.clone(),
                                     Name::anonymous(),
@@ -738,7 +736,7 @@ fn mk_match_arg_pusher_body(
                                 let mvar_id = crate::data::vocab::expr::mvar_id_bang(&value);
                                 let mvar_ids = split_match_or_cases_on(m, &mvar_id, &rhs, matcher_info)?;
                                 for g in mvar_ids.iter() {
-                                    crate::meta::meta_tactic::refl::exports::refl(m, g.clone(), true)?;
+                                    crate::meta::meta_tactic::refl::refl(m, &g, true)?;
                                 }
                                 let value = m.instantiate_mvars(value);
                                 let mut all: Vec<Expr> = params.clone();
@@ -837,7 +835,7 @@ pub fn mk_unfold_proof(m: &mut MetaM<'_>, decl_name: &Name, mvar_id: &MVarId) ->
             "`"
         );
         prepend_error(m, msg, |m| {
-            crate::meta::meta_tactic::refl::exports::refl(m, g, true).map(|_| ())
+            crate::meta::meta_tactic::refl::refl(m, &g, true).map(|_| ())
         })
     })
 }
@@ -878,7 +876,7 @@ pub mod simprocs {
     pub fn matcher_push_arg(m: &mut MetaSimpM<'_>, e: Expr) -> Res<Step> {
         use lean_types::init::meta_types::TransparencyMode;
         let mm = meta(m);
-        let e = crate::data::vocab::expr2::head_beta(e);
+        let e = crate::data::vocab::expr2::head_beta(&e);
         let Some(ma) =
             crate::meta_match::match_::matcher_app::basic::match_matcher_app_q_opt(mm, e, true)?
                 .get()

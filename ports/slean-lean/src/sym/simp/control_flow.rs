@@ -72,7 +72,7 @@ fn rfl() -> SResult {
 
 /// `a.betaRev #[x]`.
 fn beta_rev1(a: &Expr, x: Expr) -> Expr {
-    crate::data::vocab::expr2::beta_rev(a.clone(), &LArray::from_vec(vec![x]), false, false)
+    crate::data::vocab::expr2::beta_rev(&a, &LArray::from_vec(vec![x]), false, false)
 }
 
 /// `mkAppS e' a₁ … aₙ` (`mkAppS₃`, `mkAppS₄`).

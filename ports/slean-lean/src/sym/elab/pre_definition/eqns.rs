@@ -35,7 +35,7 @@ pub fn unfold_lhs(m: &mut MetaM<'_>, decl_name: &Name, mvar_id: &MVarId) -> Res<
         let Some(unfold_thm) = thm.get().cloned() else {
             return crate::elab::pre_definition::eqns_utils::delta_lhs(m, mvar_id.clone());
         };
-        let target = crate::meta::tactic_util::exports::get_type_prime(m, mvar_id.clone())?;
+        let target = crate::meta::tactic_util::get_type_prime(m, &mvar_id)?;
         let Some((_, lhs, rhs)) = eq_q(&target) else {
             return throw(
                 m,
@@ -111,7 +111,7 @@ pub fn expand(progress: bool, e: &Expr) -> (bool, Expr) {
 
 /// `expandRHS? mvarId`: the goal with `expand` applied to its right side, when it changes.
 pub fn expand_rhs_q(m: &mut MetaM<'_>, mvar_id: &MVarId) -> Res<Option<MVarId>> {
-    let target = crate::meta::tactic_util::exports::get_type_prime(m, mvar_id.clone())?;
+    let target = crate::meta::tactic_util::get_type_prime(m, &mvar_id)?;
     let Some((_, lhs, rhs)) = eq_q(&target) else {
         return Ok(None);
     };
@@ -120,7 +120,7 @@ pub fn expand_rhs_q(m: &mut MetaM<'_>, mvar_id: &MVarId) -> Res<Option<MVarId>> 
     };
     let eq = crate::meta::app_builder::exports::mk_eq(m, lhs, rhs2)?;
     Ok(Some(
-        crate::meta::meta_tactic::replace::exports::replace_target_def_eq(m, mvar_id.clone(), eq)?,
+        crate::meta::meta_tactic::replace::replace_target_def_eq(m, &mvar_id, eq)?,
     ))
 }
 
@@ -547,8 +547,7 @@ pub fn simp_eqn_type(m: &mut MetaM<'_>, eqn_type: &Expr) -> Res<Expr> {
         crate::core::rt::trace::trace(m, ELAB_DEFINITION.get(), || {
             c(of_str("simpEqnType type: "), of_expr(&t0))
         })?;
-        let mut ty =
-            crate::meta_match::match_::named_patterns::exports::unfold_named_pattern(m, ty)?;
+        let mut ty = crate::meta_match::match_::named_patterns::unfold_named_pattern(m, &ty)?;
         let mut eliminated: Vec<FVarId> = Vec::new();
         for y in ys.iter().rev() {
             crate::core::rt::trace::trace_m(m, ELAB_DEFINITION.get(), |m| {
@@ -950,12 +949,11 @@ fn compute_eqn_types(
                 let target = unfold_thm_type(m, &d)?;
                 m.with_new_mctx_depth(false, |m| {
                     m.forall_telescope(target, true, |m, _, target| {
-                        let goal =
-                            crate::meta::tactic_util::exports::mk_fresh_expr_synthetic_opaque_mvar(
-                                m,
-                                target,
-                                Name::anonymous(),
-                            )?;
+                        let goal = crate::meta::tactic_util::mk_fresh_expr_synthetic_opaque_mvar(
+                            m,
+                            target,
+                            Name::anonymous(),
+                        )?;
                         let g = crate::data::vocab::expr::mvar_id_bang(&goal);
                         m.with_reducible(|m| mk_eqn_types(m, &decl_names, g))
                     })
@@ -1238,7 +1236,7 @@ pub fn mk_eqn_proof(m: &mut MetaM<'_>, decl_name: &Name, ty: &Expr) -> Res<Expr>
         move |_, _| {
             Ok(c(
                 of_str("proving:"),
-                crate::data::vocab::message_format::indent_expr_port(ty_msg),
+                crate::data::vocab::message_format::indent_expr(&ty_msg),
             ))
         },
         |m| {

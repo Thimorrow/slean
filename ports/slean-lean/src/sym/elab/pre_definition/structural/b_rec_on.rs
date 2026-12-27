@@ -191,8 +191,7 @@ fn to_below_aux(
             false,
             false,
             move |m, xs, below_dict| {
-                let arg =
-                    crate::meta::transform::exports::zeta_reduce(m, arg.clone(), true, true, true)?;
+                let arg = crate::meta::transform::zeta_reduce(m, &arg, true, true, true)?;
                 let (_, arg_args) = get_app(&arg);
                 if arg_args.len() < xs.len() {
                     return throw_to_below_failed(m);
@@ -700,11 +699,7 @@ fn replace_loop(
                                 alts_new.push(a);
                             }
                             let ma2 = ma.with_alts(LArray::from_vec(alts_new));
-                            Ok(
-                                crate::meta_match::match_::matcher_app::basic::exports::to_expr(
-                                    ma2,
-                                ),
-                            )
+                            Ok(crate::meta_match::match_::matcher_app::basic::to_expr(&ma2))
                         }
                         None => {
                             trace(m, cls(), || of_str("`matcherApp.addArg?` failed"))?;
@@ -897,7 +892,7 @@ pub fn mk_brec_on_const(
         None
     } else {
         Some(lambda_telescope(m, motive, |m, _, ty| {
-            crate::meta::infer_type::exports::get_level(m, ty)
+            crate::meta::infer_type::get_level(m, &ty)
         })?)
     };
     let brec_on_aux = brec_on_cons(&info0, &brec_on_univ, &Nat::small(0));
@@ -957,9 +952,9 @@ pub fn infer_brec_on_f_types(
     let info = get_info_bang(rec_arg_infos, 0);
     let brec_on = brec_on_const(info.ind_idx());
     crate::core::rt::trace::prepend_error(m, of_str("brecOn is type incorrect"), |m| {
-        crate::meta::check::exports::check(
+        crate::meta::check::check(
             m,
-            brec_on.clone(),
+            &brec_on,
             lean_types::init::meta_types::TransparencyMode::from_repr(0),
         )
     })?;

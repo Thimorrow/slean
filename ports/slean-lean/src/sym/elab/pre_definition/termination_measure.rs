@@ -117,7 +117,7 @@ fn parameters(n: usize) -> MessageData {
         of_str("one parameter")
     } else {
         cat(
-            crate::data::vocab::message::message_of_format(
+            crate::data::vocab::message::of_format(
                 lean_types::init::data::format::basic::Format::text(lean_obj::LString::new(
                     &n.to_string(),
                 )),
@@ -242,9 +242,9 @@ fn elab_core(
         m,
         x.into_obj(),
     )?);
-    crate::meta::check::exports::check(
+    crate::meta::check::check(
         m.inner_mut(),
-        r.clone(),
+        &r,
         lean_types::init::meta_types::TransparencyMode::from_repr(0),
     )?;
     Ok(TerminationMeasure::mk(
@@ -372,7 +372,7 @@ fn binders_body(
     let (ctx, zs, _) = forall_bounded_telescope_ctx(m.inner_mut(), ty, rest, false)?;
     with_meta_ctx(m, &ctx, |m| {
         all.extend(zs.iter().cloned());
-        crate::meta::binding::exports::mk_lambda_fvars(
+        crate::meta::binding::mk_lambda_fvars(
             m.inner_mut(),
             &LArray::from_vec(all),
             body,
@@ -498,7 +498,7 @@ fn go(
 fn go_zero(m: &mut DelabM<'_>, measure: &TerminationMeasure, vars: LArray<Syntax>) -> Res<Syntax> {
     use crate::core::rt::CoreOps;
     use crate::core::rt::trace::TraceM;
-    let body = crate::pp::delab_basic::entries4::delab(m)?;
+    let body = crate::pp::delab_basic::delab(m)?;
     let body = Syntax::from_obj(body.into_obj());
     let r = m.trace_core().ref_();
     let info = slean_init::core_data::init::prelude::source_info_from_ref(&r, false);

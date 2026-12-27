@@ -238,7 +238,7 @@ pub fn un_replace_rec_apps(
                 let e = crate::data::util::replace_expr::expr_replace(replace.as_obj(), &e);
                 // the projection and beta redexes `f`'s replacement introduced, reduced
                 let e = crate::meta::prod_n::exports::reduce_projs(m, e)?;
-                crate::meta::transform::exports::beta_reduce(m.inner_mut(), e)
+                crate::meta::transform::beta_reduce(m.inner_mut(), &e)
             },
         )?;
         lean_obj::closure::Closure::from_obj(k)

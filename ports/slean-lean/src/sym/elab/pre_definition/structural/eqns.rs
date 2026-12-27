@@ -111,7 +111,7 @@ fn find_go(m: &mut MetaM<'_>, e: &Expr, k: &mut FindK<'_>) -> Res<(Expr, Expr)> 
 /// `deltaRHS? mvarId declName`: the goal with its right side's `declName` unfolded once.
 pub fn delta_rhs_q(m: &mut MetaM<'_>, mvar_id: &MVarId, decl_name: &Name) -> Res<Option<MVarId>> {
     with_context(m, mvar_id, |m| {
-        let target = crate::meta::tactic_util::exports::get_type_prime(m, mvar_id.clone())?;
+        let target = crate::meta::tactic_util::get_type_prime(m, &mvar_id)?;
         let Some((_, lhs, rhs)) = eq_q(&target) else {
             return Ok(None);
         };
@@ -137,11 +137,7 @@ pub fn delta_rhs_q(m: &mut MetaM<'_>, mvar_id: &MVarId, decl_name: &Name) -> Res
         };
         let eq = crate::meta::app_builder::exports::mk_eq(m, lhs, rhs)?;
         Ok(Some(
-            crate::meta::meta_tactic::replace::exports::replace_target_def_eq(
-                m,
-                mvar_id.clone(),
-                eq,
-            )?,
+            crate::meta::meta_tactic::replace::replace_target_def_eq(m, &mvar_id, eq)?,
         ))
     })
 }
@@ -275,9 +271,9 @@ fn go_unfold(m: &mut MetaM<'_>, decl_name: &Name, mvar_id: &MVarId) -> Res<()> {
                     })?;
                 }
                 let rt = m.infer_type(rec_arg.clone())?;
-                let mvar_id2 = crate::meta::meta_tactic::assert::exports::define(
+                let mvar_id2 = crate::meta::meta_tactic::assert::define(
                     m,
-                    mvar_id.clone(),
+                    &mvar_id,
                     R.get().clone(),
                     rt,
                     rec_arg,
@@ -295,9 +291,9 @@ fn go_unfold(m: &mut MetaM<'_>, decl_name: &Name, mvar_id: &MVarId) -> Res<()> {
                         context.clone(),
                         thm_app,
                     )?;
-                    crate::meta::meta_tactic::replace::exports::replace_target_eq(
+                    crate::meta::meta_tactic::replace::replace_target_eq(
                         m,
-                        mvar_id3.clone(),
+                        &mvar_id3,
                         Expr::app(context.clone(), goal2),
                         h,
                     )

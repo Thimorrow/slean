@@ -256,7 +256,7 @@ pub fn with_app_n(
         return Ok(crate::data::vocab::expr::mk_app_n(e2, &rest));
     }
     let missing = n - args.len();
-    let ty = crate::meta::infer_type::exports::infer_type_imp(m, e.clone())?;
+    let ty = crate::meta::infer_type::infer_type_imp(m, e.clone())?;
     m.forall_telescope_reducing_aux(ty, Some(missing), false, false, |m, xs, _| {
         if xs.len() < missing {
             let msg = crate::core::rt::message::of_str("Failed to eta-expand partial application");
@@ -265,7 +265,7 @@ pub fn with_app_n(
         let mut all: Vec<Expr> = args.iter().cloned().collect();
         all.extend(xs.iter().cloned());
         let e2 = k(m, LArray::from_vec(all))?;
-        crate::meta::binding::exports::mk_lambda_fvars(
+        crate::meta::binding::mk_lambda_fvars(
             m,
             &LArray::from_vec(xs.to_vec()),
             e2,
@@ -305,7 +305,7 @@ pub fn pack_calls(
 ) -> Res<Expr> {
     use crate::meta::transform::Step;
     use lean_types::lean::expr::ExprView;
-    let f_type = crate::meta::infer_type::exports::infer_type_imp(m, new_f.clone())?;
+    let f_type = crate::meta::infer_type::infer_type_imp(m, new_f.clone())?;
     let ExprView::ForallE {
         binder_type: domain,
         ..

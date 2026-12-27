@@ -340,7 +340,7 @@ fn with_local_decls_dnd<T>(
 
 /// `mkLambdaFVars xs e` with its defaults.
 fn mk_lambda_fvars(m: &mut MetaM<'_>, xs: &[Expr], e: Expr) -> Res<Expr> {
-    crate::meta::binding::exports::mk_lambda_fvars(
+    crate::meta::binding::mk_lambda_fvars(
         m,
         &LArray::from_vec(xs.to_vec()),
         e,
@@ -354,7 +354,7 @@ fn mk_lambda_fvars(m: &mut MetaM<'_>, xs: &[Expr], e: Expr) -> Res<Expr> {
 
 /// `mkForallFVars xs e` with its defaults.
 fn mk_forall_fvars(m: &mut MetaM<'_>, xs: &[Expr], e: Expr) -> Res<Expr> {
-    crate::meta::binding::exports::mk_forall_fvars(
+    crate::meta::binding::mk_forall_fvars(
         m,
         &LArray::from_vec(xs.to_vec()),
         e,
@@ -528,7 +528,7 @@ fn enum_to_bit_vec_body(m: &mut MetaM<'_>, decl_name: &Name, name: &Name) -> Res
         mk_lambda_fvars(m, &[x], translator)
     })?;
     let ty = mk_arrow(m, decl_type, bv_type)?;
-    let height = crate::env::environment::get_max_height(env, translator.clone());
+    let height = crate::env::environment::max_height(&env, &translator);
     add_decl(
         m,
         Declaration::defn_decl(DefinitionVal::mk(

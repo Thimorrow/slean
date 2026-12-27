@@ -116,7 +116,7 @@ pub fn preprocess_lctx(s: &mut SymM<'_>, lctx: &LocalContext) -> Res<LocalContex
 /// context and type are preprocessed.
 #[lean_obj::lean_export("Lean.Meta.Sym.preprocessMVar", boxed)]
 pub fn preprocess_mvar(s: &mut SymM<'_>, mvar_id: MVarId) -> Res<MVarId> {
-    let decl = crate::meta::meta_basic::exports::mvar_id_get_decl(s.inner_mut(), mvar_id.clone())?;
+    let decl = crate::meta::meta_basic::mvar_id_get_decl(s.inner_mut(), &mvar_id)?;
     let lctx = preprocess_lctx(s, decl.lctx())?;
     let ty = preprocess_expr(s, decl.r#type().clone())?;
     // `MetavarKind.syntheticOpaque` is constructor 2.
@@ -203,7 +203,7 @@ pub fn expr_check_max_shared(s: &mut SymM<'_>, e: &Expr, msg: &str) -> Res<()> {
 
 /// `mvarId.checkMaxShared msg`: [`expr_check_max_shared`] on the goal's type.
 pub fn mvar_id_check_max_shared(s: &mut SymM<'_>, mvar_id: MVarId, msg: &str) -> Res<()> {
-    let decl = crate::meta::meta_basic::exports::mvar_id_get_decl(s.inner_mut(), mvar_id)?;
+    let decl = crate::meta::meta_basic::mvar_id_get_decl(s.inner_mut(), &mvar_id)?;
     expr_check_max_shared(s, decl.r#type(), msg)
 }
 

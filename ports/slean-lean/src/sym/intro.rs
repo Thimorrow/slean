@@ -42,7 +42,10 @@ fn mk_fresh_binder_name_for_tactic_core(
     if hygienic {
         crate::env::core_m_ops::mk_fresh_user_name(m.inner_mut(), binder_name.clone())
     } else {
-        Ok(crate::data::vocab::local_context::odb_entries::get_unused_name(lctx, binder_name))
+        Ok(crate::data::vocab::local_context::get_unused_name(
+            lctx,
+            binder_name,
+        ))
     }
 }
 
@@ -186,8 +189,7 @@ pub fn intro_core(
         return Ok((Vec::new(), mvar_id));
     }
     let env = s.inner().inner().env();
-    let mvar_decl =
-        crate::meta::meta_basic::exports::mvar_id_get_decl(s.inner_mut(), mvar_id.clone())?;
+    let mvar_decl = crate::meta::meta_basic::mvar_id_get_decl(s.inner_mut(), &mvar_id)?;
     let mut lctx = mvar_decl.lctx().clone();
     let mut local_insts: Vec<LocalInstance> = mvar_decl.local_instances().iter().cloned().collect();
     let mut fvars: Vec<Expr> = Vec::new();

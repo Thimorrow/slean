@@ -338,7 +338,7 @@ pub fn inst_inhabited_d_simp_m_red_arg() -> lean_obj::Obj {
     lean_obj::closure::Closure::from_monadic_fn_with::<lean_types::monad::DSimpFamily>(vec![], 0, |d, _, _| {
         crate::sym::sym_m::throw_error::<lean_obj::Obj>(
             d.inner_mut().inner_mut(),
-            crate::data::vocab::message::message_of_format(<lean_types::init::data::format::basic::Format as lean_types::init::data::format::basic::FormatApi>::text(lean_obj::LString::new(
+            crate::data::vocab::message::of_format(<lean_types::init::data::format::basic::Format as lean_types::init::data::format::basic::FormatApi>::text(lean_obj::LString::new(
                 "<default>",
             ))),
         )

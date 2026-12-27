@@ -40,7 +40,7 @@ const IMPLICIT: u8 = 1;
 
 /// `mkForallFVars xs e` with its defaults.
 pub(crate) fn mk_forall_fvars(m: &mut MetaM<'_>, xs: &LArray<Expr>, e: Expr) -> Res<Expr> {
-    crate::meta::binding::exports::mk_forall_fvars(
+    crate::meta::binding::mk_forall_fvars(
         m,
         xs,
         e,
@@ -53,7 +53,7 @@ pub(crate) fn mk_forall_fvars(m: &mut MetaM<'_>, xs: &LArray<Expr>, e: Expr) -> 
 
 /// `mkLambdaFVars xs e` with its defaults.
 pub(crate) fn mk_lambda_fvars(m: &mut MetaM<'_>, xs: &LArray<Expr>, e: Expr) -> Res<Expr> {
-    crate::meta::binding::exports::mk_lambda_fvars(
+    crate::meta::binding::mk_lambda_fvars(
         m,
         xs,
         e,

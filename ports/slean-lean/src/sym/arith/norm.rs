@@ -839,7 +839,7 @@ pub fn mk_context(
     zero: &Expr,
     vars: &[Expr],
 ) -> Res<Expr> {
-    let u = crate::meta::dec_level::exports::get_dec_level(m, ty.clone())?;
+    let u = crate::meta::dec_level::get_dec_level(m, &ty)?;
     let leaf = cl(RARRAY_LEAF.get(), &[&u]);
     let branch = cl(RARRAY_BRANCH.get(), &[&u]);
     // `RArray.ofFn (vars[·])`, then `RArray.toExpr type id`.
