@@ -80,6 +80,7 @@ slean-lake	lake_main::ensure_in_process_frontend	LEAN	static	process	whether Lea
 slean-lake	plan::record	LAKES_SESSION	atomic	process	lake's own orchestration of its one build, outside the module sessions it runs (spec 044 DEC-8): which session is Lake's own
 slean-lake	plan::record	REC	once	process	lake's own orchestration of its one build, outside the module sessions it runs (spec 044 DEC-8)
 slean-lake	plan::record	STOPPED	atomic	process	lake's own orchestration of its one build, outside the module sessions it runs (spec 044 DEC-8)
+slean-lake	slean_files	OLEAN_ASKED	atomic	process	whether lake's own command line asks for this command again under `SLEAN_PACK=0` (spec 017 FR45), which its `main` reads once the run has ended: lake's own orchestration, outside the module sessions it runs (spec 044 DEC-8)
 slean-lean	*	*	lazy	immutable	LeanLazy and LeanLazyWith closed terms (and expr3.rs's alias): built once from constants, persistent; every lazy item of the crate is one but the LazyLock lines below (Dec 18)
 slean-init	*	*	lazy	immutable	LeanLazy and LeanLazyWith closed terms, the IR-generated lean_consts included: built once from constants, persistent; every lazy item of the crate is one (Dec 18)
 slean-lake	*	*	lazy	immutable	LeanLazy and LeanLazyWith closed terms, the IR-generated lean_consts included: built once from constants, persistent; every lazy item of the crate is one (Dec 18)

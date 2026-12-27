@@ -1,6 +1,8 @@
 What a program is given is its own, whatever it says. Behind `--run`, `-r` or the last letter of `-qr`, `lean` reads no option any more, and slean's own
-flag `--no-proof-cache` is none there either, as it's none behind `--` or where only its beginning is given. slean took it out of the whole command line,
-so a program that was given it never saw it (GitHub #62). (Spec 010 FR33, spec 017 FR48.)
+flag `--no-proof-cache` is none there either, as it's none behind `--` or where only its beginning is given. `lake exe`, `lake script run`, `lake env`,
+`lake test --` and `lake lint --` hand on every argument behind the program's name or the `--`, slean's own options of `lake` among them (`--olean`,
+`--no-cdn`), as they hand on one of Lake's own there (`--wfail`). slean took all three out of the whole command line, so a program that was given one
+never saw it (GitHub #62). (Spec 010 FR33, spec 017 FR48, spec 031 FR84.)
 
 --! file lakefile.lean
 import Lake
@@ -41,6 +43,17 @@ def main (args : List String) : IO Unit := IO.println s!"{args}"
 --! run lean --no-proof says
 --! run lake env lean --run says before --no-proof-cache after
 --! run .lake/build/bin/args before --no-proof-cache after
+--! run lake env lean --run says before --olean --no-cdn after
+--! run lake env .lake/build/bin/args --olean --no-cdn
+--! run lake exe args before --olean after
+--! run lake exe args before --no-cdn after
+--! run lake exe args --olean
+--! run lake exe --wfail args --no-cdn --wfail --olean
+--! run lake script run say before --olean after
+--! run lake script run say before --no-cdn after
+--! run lake run say --wfail --olean
+--! run lake test -- before --olean -- --no-cdn after
+--! run lake lint -- before --no-cdn -- --olean after
 --! probe
 #eval Adv.value
 --! step built again, with nothing changed

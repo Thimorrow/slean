@@ -327,7 +327,6 @@ fn run() -> i32 {
             let rest: Vec<String> = args[2..]
                 .iter()
                 .map(|a| a.to_string_lossy().into_owned())
-                .filter(|a| a != "--")
                 .collect();
             return build_cli::serve(&rest);
         }
