@@ -352,6 +352,9 @@ pub struct ItemResult {
     /// The questions that are known to differ so ([`OutputMode::Questions`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub known_apart: Vec<String>,
+    /// The questions that are wrong, where that can be said of each ([`OutputMode::Questions`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wrong_questions: Vec<String>,
 }
 
 impl ItemResult {
@@ -372,6 +375,7 @@ impl ItemResult {
             reference_varies: None,
             limits_apart: vec![],
             known_apart: vec![],
+            wrong_questions: vec![],
         }
     }
 }
@@ -2673,6 +2677,24 @@ fn questions_apart(
     }
 }
 
+/// The questions for which [`questions_apart`] is `None`, by their names; none where the two haven't been asked the same.
+fn questions_wrong(
+    reference: &str,
+    slean: &str,
+    is_known: impl Fn(&str, &str) -> bool,
+) -> Vec<String> {
+    let name = |line: &str| {
+        let ends = line.find(" says ").or_else(|| line.find(AT_THE_LIMIT));
+        ends.map(|at| line[..at].to_string())
+    };
+    if reference.lines().map(name).ne(slean.lines().map(name)) {
+        return vec![];
+    }
+    let of_each = reference.lines().zip(slean.lines());
+    let wrong = of_each.filter(|(a, b)| questions_apart(a, b, &is_known).is_none());
+    wrong.filter_map(|(a, _)| name(a)).collect()
+}
+
 /// Whether two runs of a command say the same.
 fn same_answer(a: &CmdRun, b: &CmdRun) -> bool {
     a.setup_error.is_none()
@@ -2746,6 +2768,7 @@ fn check_cmd(ctx: &Ctx, item: &Item, t: &CmdTask) -> Result<ItemResult, String> 
         return Ok(res);
     };
     res.slean_usage = whole(&s);
+    let is_known = |a: &str, b: &str| crate::corpora::goal_fuzz::is_known(&item.id, a, b);
     let declined = decline_marker(&s.output);
     res.status = if s.exit.limit() {
         Status::Timeout
@@ -2775,10 +2798,7 @@ fn check_cmd(ctx: &Ctx, item: &Item, t: &CmdTask) -> Result<ItemResult, String> 
             Status::Fail
         }
     } else if let Some(apart) = (t.output == OutputMode::Questions && s.exit == r.exit)
-        .then(|| {
-            let is_known = |a: &str, b: &str| crate::corpora::goal_fuzz::is_known(&item.id, a, b);
-            questions_apart(&r.output, &s.output, is_known)
-        })
+        .then(|| questions_apart(&r.output, &s.output, is_known))
         .flatten()
     {
         [res.limits_apart, res.known_apart] = apart;
@@ -2819,6 +2839,9 @@ fn check_cmd(ctx: &Ctx, item: &Item, t: &CmdTask) -> Result<ItemResult, String> 
                 crate::normalize::line_diff(&r.output, &s.output, 60)
             )
         };
+        if t.output == OutputMode::Questions && s.exit == r.exit {
+            res.wrong_questions = questions_wrong(&r.output, &s.output, is_known);
+        }
         Status::Fail
     };
     Ok(res)
@@ -3200,6 +3223,20 @@ mod tests {
         ]);
         let ours = [says(0, 5), says(1, 8), says(2, 9)];
         assert_eq!(all_of(&all, &ours, "says 9 "), known);
+        // spec 004 FR93: those that are wrong are named, where the two were asked the same.
+        let wrong = |b: &[String]| {
+            questions_wrong(&all.concat(), &b.concat(), |_, b| b.contains("says 9 "))
+        };
+        assert_eq!(wrong(&ours), Vec::<String>::new());
+        assert_eq!(
+            wrong(&[says(0, 4), says(1, 8), says(2, 9)]),
+            ["0: 7 in 2 under 0"]
+        );
+        assert_eq!(wrong(&all[..2]), Vec::<String>::new());
+        assert_eq!(
+            wrong(&[says(0, 4), says(1, 8), says(3, 6)]),
+            Vec::<String>::new()
+        );
         assert_eq!(all_of(&all, &ours, "says 8 "), None);
         assert_eq!(
             all_of(&all, &[says(0, 4), says(1, 8), says(2, 9)], "says 9 "),

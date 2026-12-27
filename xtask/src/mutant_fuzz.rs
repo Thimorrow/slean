@@ -10,6 +10,7 @@ use crate::lsp_replay::{Lsp, file_uri};
 use crate::util::{Args, jobs, par_map, repo_root};
 use serde_json::Value;
 use slean_base::random::Random;
+use slean_oracle::asked::Cases;
 use slean_oracle::process::{Exit, Spec};
 use slean_oracle::room::{GIB, MIB};
 use std::path::{Path, PathBuf};
@@ -1104,6 +1105,26 @@ fn case(sources: &[(String, String)], seed: u64, k: u64) -> Case {
     }
 }
 
+impl Case {
+    /// What it's called in each run with the same numbers (spec 004 FR93), as case `k`.
+    fn name(&self, k: usize) -> String {
+        format!("{} {k}", self.file)
+    }
+}
+
+/// What `cases` ask, of `lean` or `typed` into the editor's server.
+fn asked(cases: &[Case], typed: bool) -> Cases {
+    let mut key = slean_oracle::hash::KeyBuilder::new("mutant-fuzz");
+    key.u64(typed.into());
+    for c in cases {
+        key.str(&c.file).str(&c.mutant);
+        if typed {
+            key.str(&c.text).u64(c.waits.into());
+        }
+    }
+    Cases::new(key.finish())
+}
+
 /// A case that differs, with what each side said, and where it is kept.
 struct Differs {
     said: [String; 2],
@@ -1181,6 +1202,7 @@ pub fn run_cmd(args: impl Iterator<Item = String>) -> Result<(), String> {
     let scratch = std::env::temp_dir().join(format!("slean-mutant-fuzz-{}", std::process::id()));
     let cases: Vec<Case> = (0..count).map(|k| case(&sources, seed, k)).collect();
     let numbered: Vec<(usize, &Case)> = cases.iter().enumerate().collect();
+    let mut said = asked(&cases, typed);
     // (a server and its process for the file beside each other)
     let each = if typed { 1800 * MIB } else { 1200 * MIB };
     let verdicts = par_map(&numbered, jobs(&args, each), |&(k, c)| {
@@ -1240,9 +1262,13 @@ pub fn run_cmd(args: impl Iterator<Item = String>) -> Result<(), String> {
             Verdict::Known => "slean does something else, which is known of this file (`KNOWN`)",
         };
         println!("not compared: case {k}, {}, {}: {why}", c.file, c.edit);
+        if *verdict != Verdict::Known {
+            said.left_out.insert(c.name(*k), why.to_string());
+        }
     }
     let differing = of_case.filter_map(|((k, c), (_, d))| Some((k, c, d.as_ref()?)));
     let differing: Vec<(&usize, &&Case, &Differs)> = differing.collect();
+    (said.wrong).extend(differing.iter().map(|(k, c, _)| c.name(**k)));
     for (k, c, d) in differing.iter().take(show) {
         let [r, s] = d.said.each_ref().map(|s| s.lines().collect::<Vec<_>>());
         let first = r.iter().zip(&s).take_while(|(a, b)| a == b).count();
@@ -1259,6 +1285,7 @@ pub fn run_cmd(args: impl Iterator<Item = String>) -> Result<(), String> {
             s.get(first).copied().unwrap_or("<end>")
         );
     }
+    println!("{}", said.line());
     println!(
         "mutant-fuzz: seed {seed}, {count} cases from {} tests{}: {same} agree, {} differ, {limits} \
          come to a limit of heartbeats at another place; the reference's own output varies on \
