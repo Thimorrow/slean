@@ -423,6 +423,11 @@ pub(crate) const TABLE: Table = &[
     ("stock-names --check --stock {stock}", Full(Code, 1, Merge)),
     ("c-functions --check --stock {stock}", Full(Code, 1, Merge)),
     ("proof-check", Full(Code, 1, Merge)),
+    // (and by stock Lean of the version that the release is for: what's said of the proofs is that Lean accepts them, not that slean does)
+    (
+        "proof-check --lean {stock}/bin/lean",
+        Full(Code, 4, Release),
+    ),
     (
         "canary --memcheck --slean {memcheck}",
         Full(Code, 13, Release),
@@ -1689,7 +1694,7 @@ enum Needs {
 }
 
 /// The checks that need none.
-const WITHOUT: [&str; 18] = [
+const WITHOUT: [&str; 19] = [
     "oracle ir-ownership",
     "oracle registers",
     "spec-check",
@@ -1705,6 +1710,7 @@ const WITHOUT: [&str; 18] = [
     "other-systems",
     "alloc-stress",
     "rt-tests",
+    "proof-check --lean",
     "grammar-gen",
     "stock-names",
     "c-functions",
