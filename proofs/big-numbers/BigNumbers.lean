@@ -91,6 +91,9 @@ functions and hold them to the code (`cargo xtask proof-check`, spec 003 FR35). 
 #print axioms BigNumbers.exactMag_right
 #print axioms BigNumbers.int_exact_right
 #print axioms BigNumbers.gcdMag_right
+#print axioms BigNumbers.gcdByLimb_right
+#print axioms BigNumbers.restByLimb_right
+#print axioms BigNumbers.trailing_wrapping
 #print axioms BigNumbers.gcd_twos
 #print axioms BigNumbers.toDecimal_right
 #print axioms BigNumbers.powers_right
