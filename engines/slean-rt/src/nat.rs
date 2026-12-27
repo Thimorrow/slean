@@ -748,6 +748,13 @@ pub fn int_big_mul(a: &Int, b: &Int) -> Int {
 /// The integer with that sign whose magnitude is the quotient of two magnitudes, of which the second isn't 0, or one more where `up` says so and it
 /// isn't all of the first one.
 fn int_quotient(below_zero: bool, x: &[u64], y: &[u64], up: bool) -> Int {
+    if cmp_mag(x, y) == Ordering::Less {
+        // (no quotient, and the number for its remainder)
+        return match up && !x.is_empty() {
+            true => Int::from_i64(if below_zero { -1 } else { 1 }),
+            false => Int::from_i64(0),
+        };
+    }
     let n = div_room(x, y);
     if !up {
         return Int::written(below_zero, n, |o| div_mag_into(x, y, o));

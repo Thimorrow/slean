@@ -37,7 +37,7 @@ equal: `addMag_normal` and `shlMag_normal` say so of sums and shifts to the left
 | `intSum` | `engines/slean-rt/src/nat.rs` `int_sum` | `8c3a70be` |
 | `intSum` | `engines/slean-rt/src/nat.rs` `int_big_add` | `a21609de` |
 | `intSum` | `engines/slean-rt/src/nat.rs` `int_big_sub` | `a80b5694` |
-| `tdiv_right`, `ediv_right` | `engines/slean-rt/src/nat.rs` `int_quotient` | `4eaed490` |
+| `tdiv_right`, `ediv_right`, `quotient_below`, `cmpMag` | `engines/slean-rt/src/nat.rs` `int_quotient` | `08796796` |
 | `tdiv_right`, `by_zero` | `engines/slean-rt/src/nat.rs` `int_big_div` | `6e0bb12c` |
 | `tdiv_right`, `by_zero` | `engines/slean-rt/src/nat.rs` `int_big_mod` | `0b4942b0` |
 | `ediv_right`, `by_zero` | `engines/slean-rt/src/nat.rs` `int_big_ediv` | `a02e7fac` |
@@ -177,6 +177,9 @@ def signed (s : Bool) (m : Nat) : Int := if s then -(m : Int) else m
 /-- `int_big_div` and `int_big_mod`: the quotient of the magnitudes, below zero where one of two is, and their remainder with the sign of the first one. -/
 theorem tdiv_right (s t : Bool) (m n : Nat) : signed (s != t) (m / n) = (signed s m).tdiv (signed t n) ∧ signed s (m % n) = (signed s m).tmod (signed t n) := by
   cases s <;> cases t <;> simp [signed, Int.neg_tdiv, Int.tdiv_neg, Int.neg_tmod, Int.tmod_neg] <;> exact (Int.tmod_eq_emod_of_nonneg (by omega)).symm
+
+/-- `int_quotient` of a number below the divisor (`cmpMag`): no quotient, and the number for its remainder, so with `up` one where it isn't 0. -/
+theorem quotient_below {m n : Nat} (h : m < n) : m / n = 0 ∧ m % n = m := ⟨Nat.div_eq_of_lt h, Nat.mod_eq_of_lt h⟩
 
 /-- (Their divisor isn't 0: by 0 the quotient is 0 and the remainder the number itself, in the code and in Lean.) -/
 theorem by_zero (a : Int) : a.tdiv 0 = 0 ∧ a.tmod 0 = a ∧ a / 0 = 0 ∧ a % 0 = a := by simp
