@@ -2,6 +2,7 @@ import BigNumbers.Limbs
 import BigNumbers.Sums
 import BigNumbers.Shifts
 import BigNumbers.Signs
+import BigNumbers.Products
 import BigNumbers.Gcd
 import BigNumbers.Powers
 import BigNumbers.Decimal
@@ -23,6 +24,7 @@ functions and hold them to the code (`cargo xtask proof-check`, spec 003 FR35). 
 * `Sums`: sums and differences.
 * `Shifts`: shifts, a single bit, `&&&`, `|||`, `^^^`, and the order.
 * `Signs`: the runtime's natural numbers and integers.
+* `Products`: products by hand.
 * `Gcd`: the greatest common divisor's twos.
 * `Powers`: powers, and division by a power of two.
 * `Decimal`: printing and reading.
@@ -107,3 +109,8 @@ functions and hold them to the code (`cargo xtask proof-check`, spec 003 FR35). 
 #print axioms BigNumbers.int_zeros_right
 #print axioms BigNumbers.to_digits_right
 #print axioms BigNumbers.next_power_of_two_right
+#print axioms BigNumbers.rowAsWritten_eq
+#print axioms BigNumbers.byHand_right
+#print axioms BigNumbers.schoolFrom_right
+#print axioms BigNumbers.squareHand_right
+#print axioms BigNumbers.mulMag_right

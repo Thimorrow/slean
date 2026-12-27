@@ -107,6 +107,8 @@ def right (op a b r : String) : IO Bool := do
   match op with
   | "add" => two (addMag β) (· + ·)
   | "sub" => two (natSub β) (· - ·)
+  | "mul" => two (fun a b => mulMag 64 (fun a b => limbsOf β (value β a * value β b)) false a b) (· * ·)
+  | "sqr" => two (fun a b => mulMag 64 (fun a b => limbsOf β (value β a * value β b)) true a b) (· * ·)
   | "and" => two andMag (· &&& ·)
   | "or" => two orMag (· ||| ·)
   | "xor" => two xorMag (· ^^^ ·)

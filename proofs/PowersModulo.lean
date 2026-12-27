@@ -7,8 +7,8 @@ by its odd part and its power of two; and several digits of the exponent are tak
 (`Nat.powMod_def` says that it is `b ^ e % m`). Here is proved that every way gives that number (`pow_mod_right`), for all `b`, `e` and `m`:
 
 * **`add_mul`, the row of products on which all products and Montgomery's way stand, limb by limb** (`addMul_right`): any number of limbs at once, each
-  half of each product and each carry; and that the one sum that isn't looked at for a carry has none. With it the schoolbook's product (`school_right`),
-  however it takes the shorter number to pieces.
+  half of each product and each carry; and that the one sum that isn't looked at for a carry has none. (The products themselves are `proofs/big-numbers`',
+  `Products.lean`: `schoolFrom_right` and `squareHand_right`.)
 * **Montgomery's way, on limbs** (`reduce_right`): four at a time and then the rest, what goes above a block being put where the block was and added in
   the end; that the result has the modulus' length and is `t/β^n`; and that it's the modulus at most for a `t` of that length, so that the last step has to
   take it off once at most. The code has the sum in `n` limbs and a carry, and takes `m` off where there's a carry, without a look at the borrow: the two
@@ -30,7 +30,6 @@ What chooses among the ways (the length `LONG`, `width`, the lengths that the co
 | here | in the code | as read |
 |---|---|---|
 | `products`, `carries`, `limb`, `addMul` | `engines/slean-base/src/mag/mul.rs` `add_mul` | `e26cccd6` |
-| `school` | `engines/slean-base/src/mag/mul.rs` `school` | `1255d0d3` |
 | `round`, `wordInverse`, `minusInverse`, `toZero` | `engines/slean-base/src/mag/pow_mod.rs` `take_to_zero` | `513ec05f` |
 | `lowest`, `clear` | `engines/slean-base/src/mag/pow_mod.rs` `Odd::clear` | `7bd47a86` |
 | `clears`, `reduce` | `engines/slean-base/src/mag/pow_mod.rs` `Odd::reduce` | `7ad85ee4` |
@@ -214,13 +213,6 @@ theorem addMul_right {β : Nat} {x : List Nat} (hβ : 0 < β) (hx : x ≠ []) (x
         cases hy with
         | inl hy => exact hy ▸ l1
         | inr hy => exact s y hy
-
-/-- `school`: `a` times the limbs of `b`, in the pieces that it takes. The lowest limbs of what's there are done after each. -/
-def school (β : Nat) (a : List Nat) : List (List Nat) → List Nat → List Nat
-  | [], r => r
-  | x :: xs, r =>
-    let s := addMul β x (List.replicate x.length 0) r a
-    (s.1 ++ s.2).take x.length ++ school β a xs ((s.1 ++ s.2).drop x.length)
 
 /-! ## Numbers that are the same modulo one -/
 
@@ -414,28 +406,6 @@ theorem value_zeros {β : Nat} (n : Nat) : value β (List.replicate n 0) = 0 := 
   induction n with
   | zero => rfl
   | succ n ih => simp [List.replicate_succ, value, ih]
-
-/-- **`school` gives the product**, in as many limbs as both have, however it takes `b` to pieces. -/
-theorem school_right {β : Nat} {a : List Nat} (hβ : 0 < β) (as : Limbs β a) (b : List (List Nat)) (bs : ∀ x ∈ b, x ≠ [] ∧ Limbs β x)
-    {r : List Nat} (rl : r.length = a.length) (rs : Limbs β r) :
-    value β (school β a b r) = value β r + value β a * value β b.flatten ∧ (school β a b r).length = a.length + b.flatten.length := by
-  induction b generalizing r with
-  | nil => simp [school, value, rl]
-  | cons x b ih =>
-    obtain ⟨x0, xs⟩ := bs x (by simp)
-    obtain ⟨v, l, n, s, t⟩ := addMul_right hβ x0 xs (above := List.replicate x.length 0) (by simp) rl (Limbs.zeros hβ _) rs as
-    simp only [school]
-    generalize addMul β x (List.replicate x.length 0) r a = sum at *
-    have all := value_take_drop (β := β) (sum.1 ++ sum.2) x.length
-    have tl : ((sum.1 ++ sum.2).take x.length).length = x.length := by simp; omega
-    have dl : ((sum.1 ++ sum.2).drop x.length).length = a.length := by simp; omega
-    obtain ⟨w, m⟩ := ih (fun y hy => bs y (by simp [hy])) dl ((s.append t).drop _)
-    refine ⟨?_, by rw [List.length_append, m, tl, List.flatten_cons, List.length_append]; omega⟩
-    rw [value_append, w, tl, List.flatten_cons, value_append]
-    rw [value_append, l, tl, v, value_zeros] at all
-    generalize value β ((sum.1 ++ sum.2).take x.length) = A at *
-    generalize value β ((sum.1 ++ sum.2).drop x.length) = B at *
-    grind
 
 /-- The loop of `Odd::clear` that makes `q`: `q[j..] += inverse[..W - j]·t[j]`, what goes above left out. After each step the lowest limb stays. -/
 def lowest (β : Nat) (inverse : List Nat) : List Nat → List Nat → List Nat
@@ -1101,7 +1071,6 @@ end
 #print axioms PowersModulo.pow_mod_right
 #print axioms PowersModulo.pow_zero_right
 #print axioms PowersModulo.addMul_right
-#print axioms PowersModulo.school_right
 #print axioms PowersModulo.reduce_right
 #print axioms PowersModulo.in_the_table
 #print axioms PowersModulo.word_fits

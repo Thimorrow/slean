@@ -4,16 +4,18 @@ import BigNumbers.Limbs
 # Sums and differences
 
 Limb by limb and carry by carry, as `mag.rs` has them. A function that writes into one of its operands (`row_to`) computes what the one beside it
-does (`row`), so that both have one model here. `row` takes the limbs that are left by a division by 16 one at a time and then 16 at a turn:
-`row_append` and `rowInTurns_eq` say that this is the loop over all of them.
+does (`row`), so that both have one model here. `row` takes the limbs in turns of 4 and of 16, and what's left by these one at a time:
+`rowAsWritten_eq` says that this is the loop over all of them.
 
 | here | in the code | as read |
 |---|---|---|
 | `norm` | `engines/slean-base/src/mag.rs` `norm` | `a6cf467e` |
 | `norm` | `engines/slean-base/src/mag.rs` `trim` | `4e81c00d` |
 | what `f` says are the limbs | `engines/slean-base/src/mag.rs` `made` | `33c53e66` |
-| `row`, `rowInTurns` | `engines/slean-base/src/mag.rs` `row` | `b4f53150` |
-| `row`, `rowInTurns` | `engines/slean-base/src/mag.rs` `row_to` | `dc08132d` |
+| `row`, `rowAsWritten` | `engines/slean-base/src/mag.rs` `row` | `48421ca8` |
+| `row`, `rowAsWritten` | `engines/slean-base/src/mag.rs` `row_to` | `dcb2ea7e` |
+| `rowInTurns` | `engines/slean-base/src/mag.rs` `turns` | `5a048d8a` |
+| `rowInTurns` | `engines/slean-base/src/mag.rs` `turns_to` | `db60c721` |
 | `rowUp` | `engines/slean-base/src/mag.rs` `row_up` | `690663da` |
 | `rowUp` | `engines/slean-base/src/mag.rs` `row_up_to` | `ffb28698` |
 | `sum` | `engines/slean-base/src/mag.rs` `sum` | `c4c73974` |
@@ -24,6 +26,7 @@ does (`row`), so that both have one model here. `row` takes the limbs that are l
 | `addMag` | `engines/slean-base/src/mag.rs` `add_mag_into` | `ee2c6dd7` |
 | `addMag` | `engines/slean-base/src/mag.rs` `add_mag` | `1721b3cf` |
 | `subMag` | `engines/slean-base/src/mag.rs` `sub_mag_into` | `858e6fc3` |
+| `trySubMag` | `engines/slean-base/src/mag.rs` `try_sub_mag_into` | `bbdefdbc` |
 | `subMag` | `engines/slean-base/src/mag.rs` `sub_mag` | `6b8cca54` |
 -/
 
@@ -43,14 +46,6 @@ def row (step : Nat → Nat → Bool → Nat × Bool) : Bool → List Nat → Li
     (s.1 :: rest.1, rest.2)
   | c, _, _ => ([], c)
 
-/-- `row` as it's written: `k` limbs one at a time, and then sixteen at a time, `n` times. -/
-def rowInTurns (step : Nat → Nat → Bool → Nat × Bool) : Nat → Bool → List Nat → List Nat → List Nat × Bool
-  | 0, c, xs, ys => row step c xs ys
-  | n + 1, c, xs, ys =>
-    let s := row step c (xs.take 16) (ys.take 16)
-    let rest := rowInTurns step n s.2 (xs.drop 16) (ys.drop 16)
-    (s.1 ++ rest.1, rest.2)
-
 /-- However the limbs are cut into pieces, the loop over one piece after the other is the loop over all. -/
 theorem row_append (step : Nat → Nat → Bool → Nat × Bool) (c : Bool) (xs ys xs' ys' : List Nat) (h : xs.length = ys.length) :
     row step c (xs ++ xs') (ys ++ ys')
@@ -63,16 +58,58 @@ theorem row_append (step : Nat → Nat → Bool → Nat × Bool) (c : Bool) (xs 
     | nil => simp at h
     | cons y ys => simp only [List.cons_append, row, ih _ ys (by simpa using h)]
 
-theorem rowInTurns_eq (step : Nat → Nat → Bool → Nat × Bool) (n : Nat) (c : Bool) (xs ys : List Nat) (h : xs.length = ys.length) :
-    rowInTurns step n c xs ys = row step c xs ys := by
+/-- `turns`: so many limbs one at a time that whole turns of `t` are left, and then `t` at a time. -/
+def turnsOf (step : Nat → Nat → Bool → Nat × Bool) (t : Nat) : (n : Nat) → Bool → List Nat → List Nat → List Nat × Bool
+  | 0, c, _, _ => ([], c)
+  | n + 1, c, xs, ys =>
+    let s := row step c (xs.take t) (ys.take t)
+    let rest := turnsOf step t n s.2 (xs.drop t) (ys.drop t)
+    (s.1 ++ rest.1, rest.2)
+
+def rowInTurns (step : Nat → Nat → Bool → Nat × Bool) (t : Nat) (c : Bool) (xs ys : List Nat) : List Nat × Bool :=
+  let k := xs.length % t
+  let s := row step c (xs.take k) (ys.take k)
+  let rest := turnsOf step t (xs.length / t) s.2 (xs.drop k) (ys.drop k)
+  (s.1 ++ rest.1, rest.2)
+
+/-- `row` as it's written: what's left by turns of 16, in turns of 4, and then these. -/
+def rowAsWritten (step : Nat → Nat → Bool → Nat × Bool) (c : Bool) (xs ys : List Nat) : List Nat × Bool :=
+  let k := xs.length % 16
+  let s := rowInTurns step 4 c (xs.take k) (ys.take k)
+  let rest := rowInTurns step 16 s.2 (xs.drop k) (ys.drop k)
+  (s.1 ++ rest.1, rest.2)
+
+theorem row_cut (step : Nat → Nat → Bool → Nat × Bool) (k : Nat) (c : Bool) (xs ys : List Nat) (h : xs.length = ys.length) :
+    row step c xs ys = ((row step c (xs.take k) (ys.take k)).1 ++ (row step (row step c (xs.take k) (ys.take k)).2 (xs.drop k) (ys.drop k)).1,
+      (row step (row step c (xs.take k) (ys.take k)).2 (xs.drop k) (ys.drop k)).2) := by
+  have := row_append step c (xs.take k) (ys.take k) (xs.drop k) (ys.drop k) (by simp [h])
+  rwa [List.take_append_drop, List.take_append_drop] at this
+
+theorem turnsOf_eq (step : Nat → Nat → Bool → Nat × Bool) (t n : Nat) (c : Bool) (xs ys : List Nat) (h : xs.length = ys.length) (whole : xs.length = t * n) :
+    turnsOf step t n c xs ys = row step c xs ys := by
   induction n generalizing c xs ys with
-  | zero => rfl
+  | zero =>
+    have : xs = [] := List.length_eq_zero_iff.1 (by simpa using whole)
+    subst this
+    rfl
   | succ n ih =>
-    simp only [rowInTurns]
-    rw [ih _ _ _ (by simp [h])]
-    have := row_append step c (xs.take 16) (ys.take 16) (xs.drop 16) (ys.drop 16) (by simp [h])
-    rw [List.take_append_drop, List.take_append_drop] at this
-    exact this.symm
+    simp only [turnsOf]
+    rw [ih _ _ _ (by simp [h]) (by rw [List.length_drop, whole, Nat.mul_succ]; omega)]
+    exact (row_cut step t c xs ys h).symm
+
+theorem rowInTurns_eq (step : Nat → Nat → Bool → Nat × Bool) (t : Nat) (c : Bool) (xs ys : List Nat) (h : xs.length = ys.length) :
+    rowInTurns step t c xs ys = row step c xs ys := by
+  have := Nat.div_add_mod xs.length t
+  simp only [rowInTurns]
+  rw [turnsOf_eq _ _ _ _ _ _ (by simp [h]) (by rw [List.length_drop]; omega)]
+  exact (row_cut step _ c xs ys h).symm
+
+/-- **The loop as it's written is the loop over all limbs.** -/
+theorem rowAsWritten_eq (step : Nat → Nat → Bool → Nat × Bool) (c : Bool) (xs ys : List Nat) (h : xs.length = ys.length) :
+    rowAsWritten step c xs ys = row step c xs ys := by
+  simp only [rowAsWritten]
+  rw [rowInTurns_eq _ _ _ _ _ (by simp [h]), rowInTurns_eq _ _ _ _ _ (by simp [h])]
+  exact (row_cut step _ c xs ys h).symm
 
 /-- `row_up`: `step` with 1 for as long as something goes above, and the limbs past that as they are. -/
 def rowUp (step : Nat → Nat → Bool → Nat × Bool) : Bool → List Nat → List Nat × Bool
@@ -295,6 +332,10 @@ theorem addMag_normal {β : Nat} (hβ : 1 < β) {a b : List Nat} (ha : Limbs β 
 
 /-- `sub_mag_into`: for an `a` that's at least `b`. -/
 def subMag (β : Nat) (a b : List Nat) : List Nat := norm (difference β a b).1
+
+/-- `try_sub_mag_into`: none where the second one is longer, or something is borrowed at the end. -/
+def trySubMag (β : Nat) (a b : List Nat) : Option (List Nat) :=
+  if a.length < b.length ∨ (difference β a b).2 then none else some (subMag β a b)
 
 /-- **`sub_mag` is the difference** of a number and one that's not above it, without zeros above. (`b` may not be longer, as no such number without
 zeros above is.) -/

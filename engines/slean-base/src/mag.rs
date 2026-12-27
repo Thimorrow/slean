@@ -91,8 +91,19 @@ pub fn sub_mag_into(a: &[u64], b: &[u64], out: &mut [u64]) -> usize {
     norm(out).len()
 }
 
+/// [`sub_mag_into`] for any two numbers: none where `b` is the larger one.
+#[inline]
+pub fn try_sub_mag_into(a: &[u64], b: &[u64], out: &mut [u64]) -> Option<usize> {
+    if b.len() > a.len() {
+        return None;
+    }
+    let out = &mut out[..a.len()];
+    let less = difference(out, a, b);
+    (!less).then(|| norm(out).len())
+}
+
 /// So many limbs a turn of the loops below takes: what goes from one limb to the next stays in the processor's flag within a turn, and has to be
-/// kept for the next one.
+/// kept for the next one. (What a number has beside whole turns goes by itself first, and up to three turns of four.)
 const TURN: usize = 16;
 
 /// `r[i] = step(a[i], b[i], what came from below)` for slices of one length, from the lowest limb up: what goes above the last one. `step` is
@@ -101,16 +112,27 @@ const TURN: usize = 16;
 fn row(r: &mut [u64], a: &[u64], b: &[u64], step: impl Fn(u64, u64, bool) -> (u64, bool)) -> bool {
     let k = r.len() % TURN;
     let ((r_low, r), (a_low, a), (b_low, b)) = (r.split_at_mut(k), a.split_at(k), b.split_at(k));
-    let mut above = false;
+    let above = turns::<4>(r_low, a_low, b_low, false, &step);
+    turns::<TURN>(r, a, b, above, &step)
+}
+
+/// [`row`], in turns of `N` limbs, for what comes from below them.
+#[inline(always)]
+fn turns<const N: usize>(
+    r: &mut [u64],
+    a: &[u64],
+    b: &[u64],
+    mut above: bool,
+    step: &impl Fn(u64, u64, bool) -> (u64, bool),
+) -> bool {
+    let k = r.len() % N;
+    let ((r_low, r), (a_low, a), (b_low, b)) = (r.split_at_mut(k), a.split_at(k), b.split_at(k));
     for ((r, &a), &b) in r_low.iter_mut().zip(a_low).zip(b_low) {
         (*r, above) = step(a, b, above);
     }
-    let turns = r.as_chunks_mut::<TURN>().0.iter_mut();
-    for ((r, a), b) in turns
-        .zip(a.as_chunks::<TURN>().0)
-        .zip(b.as_chunks::<TURN>().0)
-    {
-        for i in 0..TURN {
+    let turns = r.as_chunks_mut::<N>().0.iter_mut();
+    for ((r, a), b) in turns.zip(a.as_chunks::<N>().0).zip(b.as_chunks::<N>().0) {
+        for i in 0..N {
             (r[i], above) = step(a[i], b[i], above);
         }
     }
@@ -122,13 +144,26 @@ fn row(r: &mut [u64], a: &[u64], b: &[u64], step: impl Fn(u64, u64, bool) -> (u6
 fn row_to(r: &mut [u64], b: &[u64], step: impl Fn(u64, u64, bool) -> (u64, bool)) -> bool {
     let k = r.len() % TURN;
     let ((r_low, r), (b_low, b)) = (r.split_at_mut(k), b.split_at(k));
-    let mut above = false;
+    let above = turns_to::<4>(r_low, b_low, false, &step);
+    turns_to::<TURN>(r, b, above, &step)
+}
+
+/// [`turns`] for an `r` that is `a` itself.
+#[inline(always)]
+fn turns_to<const N: usize>(
+    r: &mut [u64],
+    b: &[u64],
+    mut above: bool,
+    step: &impl Fn(u64, u64, bool) -> (u64, bool),
+) -> bool {
+    let k = r.len() % N;
+    let ((r_low, r), (b_low, b)) = (r.split_at_mut(k), b.split_at(k));
     for (r, &b) in r_low.iter_mut().zip(b_low) {
         (*r, above) = step(*r, b, above);
     }
-    let turns = r.as_chunks_mut::<TURN>().0.iter_mut();
-    for (r, b) in turns.zip(b.as_chunks::<TURN>().0) {
-        for i in 0..TURN {
+    let turns = r.as_chunks_mut::<N>().0.iter_mut();
+    for (r, b) in turns.zip(b.as_chunks::<N>().0) {
+        for i in 0..N {
             (r[i], above) = step(r[i], b[i], above);
         }
     }

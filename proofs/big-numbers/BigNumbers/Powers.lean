@@ -12,7 +12,7 @@ is a shift to the right, and its remainder the bits below. `mul_mag` is taken he
 | `powMag` | `engines/slean-base/src/mag.rs` `pow_mag` | `5c5222d7` |
 | `pow_room_right` | `engines/slean-base/src/mag.rs` `pow_room` | `b4d11747` |
 | `log2Exact` | `engines/slean-base/src/mag.rs` `log2_exact` | `19c5a6b9` |
-| `powMag` | `engines/slean-rt/src/nat.rs` `pow` | `a7ed6772` |
+| `powMag` | `engines/slean-rt/src/nat.rs` `pow` | `f330f8d5` |
 | `shr_div`; else a quotient | `engines/slean-rt/src/nat.rs` `big_div` | `6778cbac` |
 | `lowMag` (`Bits`); else a remainder | `engines/slean-rt/src/nat.rs` `big_mod` | `1316149d` |
 -/

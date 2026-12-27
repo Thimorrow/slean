@@ -13,18 +13,22 @@ equal: `addMag_normal` and `shlMag_normal` say so of sums and shifts to the left
 
 | here | in the code | as read |
 |---|---|---|
+| `Held` | `engines/slean-rt/src/nat.rs` `number` | `f52075a6` |
+| `Held` | `engines/slean-rt/src/nat.rs` `in_word` | `b43c45c9` |
 | `Held` | `engines/slean-rt/src/nat.rs` `mag` | `a77b568b` |
-| `addMag` | `engines/slean-rt/src/nat.rs` `big_add` | `a0e10dc5` |
-| `addMag`: with 1 | `engines/slean-rt/src/nat.rs` `big_succ` | `dba3105c` |
-| `natSub` | `engines/slean-rt/src/nat.rs` `big_sub` | `6ac69b09` |
-| `andMag` | `engines/slean-rt/src/nat.rs` `big_land` | `dc263f04` |
-| `orMag` | `engines/slean-rt/src/nat.rs` `big_lor` | `bc0ef282` |
-| `xorMag` | `engines/slean-rt/src/nat.rs` `big_xor` | `ab8e8fd9` |
-| `shlMag` | `engines/slean-rt/src/nat.rs` `shiftl` | `94e4ae03` |
-| `shrMag` | `engines/slean-rt/src/nat.rs` `big_shiftr` | `552d7342` |
+| `addMag` | `engines/slean-rt/src/nat.rs` `big_add` | `ec15f95d` |
+| `addMag`: with 1 | `engines/slean-rt/src/nat.rs` `big_succ` | `b91364f7` |
+| `natSub` | `engines/slean-rt/src/nat.rs` `big_sub` | `754eb473` |
+| `mulMag` (`Products`) | `engines/slean-rt/src/nat.rs` `big_mul` | `aadd3ab3` |
+| `andMag` | `engines/slean-rt/src/nat.rs` `big_land` | `06880fbf` |
+| `orMag` | `engines/slean-rt/src/nat.rs` `big_lor` | `0285e5fa` |
+| `xorMag` | `engines/slean-rt/src/nat.rs` `big_xor` | `6ee606f1` |
+| `shlMag` | `engines/slean-rt/src/nat.rs` `shiftl` | `8df2bf9f` |
+| `shrMag` | `engines/slean-rt/src/nat.rs` `big_shiftr` | `7dc46d80` |
+| `Held`, with a sign | `engines/slean-rt/src/nat.rs` `integer` | `c44ab4f9` |
 | `Held`, with a sign | `engines/slean-rt/src/nat.rs` `signed_mag` | `22da33da` |
-| `intNeg_right` | `engines/slean-rt/src/nat.rs` `int_big_neg` | `53bf77f2` |
-| `intSum` | `engines/slean-rt/src/nat.rs` `int_sum` | `1cef66ca` |
+| `intNeg_right` | `engines/slean-rt/src/nat.rs` `int_big_neg` | `fe45f830` |
+| `intSum` | `engines/slean-rt/src/nat.rs` `int_sum` | `8c3a70be` |
 | `intSum` | `engines/slean-rt/src/nat.rs` `int_big_add` | `a21609de` |
 | `intSum` | `engines/slean-rt/src/nat.rs` `int_big_sub` | `a80b5694` |
 | `tdiv_right`, `ediv_right` | `engines/slean-rt/src/nat.rs` `int_quotient` | `0b54288e` |
@@ -93,25 +97,36 @@ theorem limbsOf_right {β : Nat} (hβ : 1 < β) (n : Nat) : value β (limbsOf β
         simpa [Normal, List.getLast?_cons_cons] using t
 
 /-- `big_sub`: 0 where the second number is the larger one. -/
-def natSub (β : Nat) (a b : List Nat) : List Nat :=
-  match cmpMag a b with
-  | .lt => []
-  | _ => subMag β a b
+def natSub (β : Nat) (a b : List Nat) : List Nat := (trySubMag β a b).getD []
 
 /-- **`big_sub` is Lean's difference** of natural numbers. -/
 theorem natSub_right {β : Nat} (hβ : 1 < β) {a b : List Nat} (ha : Held β a) (hb : Held β b) :
     value β (natSub β a b) = value β a - value β b ∧ Held β (natSub β a b) := by
   have h0 : 0 < β := by omega
-  have order := cmpMag_right h0 ha.1 hb.1 ha.2 hb.2
-  have less (h : value β b ≤ value β a) := subMag_right hβ (length_le h0 ha hb h) h ha.1 hb.1
-  simp only [natSub, order]
-  rcases Nat.lt_trichotomy (value β a) (value β b) with l | e | g
-  · rw [Nat.compare_eq_lt.2 l]
-    exact ⟨by simp only [value]; omega, .nil, by simp [Normal]⟩
-  · rw [Nat.compare_eq_eq.2 e]
-    exact less (by omega)
-  · rw [Nat.compare_eq_gt.2 g]
-    exact less (by omega)
+  rw [natSub, trySubMag]
+  split
+  · rename_i h
+    -- the second one is the larger one then
+    have less : value β a < value β b := by
+      rcases h with h | h
+      · apply Nat.lt_of_not_le
+        intro le
+        have := length_le h0 ha hb le
+        omega
+      · by_cases l : a.length < b.length
+        · apply Nat.lt_of_not_le
+          intro le
+          have := length_le h0 ha hb le
+          omega
+        · exact (difference_borrow hβ (by omega) ha.1 hb.1).1 h
+    exact ⟨by simp only [Option.getD_none, value]; omega, .nil, by simp [Normal]⟩
+  · rename_i h
+    have h := not_or.1 h
+    have le : value β b ≤ value β a := by
+      apply Nat.le_of_not_lt
+      intro l
+      exact h.2 ((difference_borrow hβ (by omega) ha.1 hb.1).2 l)
+    exact subMag_right hβ (by omega) le ha.1 hb.1
 
 /-- **`int_sum` is the sum, and the difference.** -/
 theorem intSum_right {β : Nat} (hβ : 1 < β) {a b : Bool × List Nat} (ha : Held β a.2) (hb : Held β b.2) (minus : Bool) :

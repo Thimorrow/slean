@@ -497,7 +497,6 @@ unsafe fn lean_del_core_other(
             }
             LeanScalarArray => crate::alloc::dealloc(o, lean_sarray_byte_size(o)),
             LeanString => crate::alloc::dealloc(o, lean_string_byte_size(o)),
-            LeanMPZ => crate::nat::free_mpz(o),
             LeanThunk => {
                 let t = lean_to_thunk(o);
                 let c = (*t).m_closure.load(Ordering::Relaxed);
@@ -542,7 +541,7 @@ unsafe fn lean_del_core_other(
 #[inline(always)]
 unsafe fn lean_del_core(o: *mut lean_object, mut todo: *mut lean_object) -> *mut lean_object {
     // SAFETY: O1, O4: `o` is dead: a constructor's object fields go to the worklist and its small
-    // block back to the heap; other kinds go to `lean_del_core_other`.
+    // block back to the heap, and so does a big number's; other kinds go to `lean_del_core_other`.
     unsafe {
         let tag = lean_ptr_tag(o);
         if tag <= LeanMaxCtorTag {
@@ -551,6 +550,9 @@ unsafe fn lean_del_core(o: *mut lean_object, mut todo: *mut lean_object) -> *mut
                 dec_todo(*it.add(i), &mut todo);
             }
             lean_free_small_object(o);
+            todo
+        } else if tag == LeanMPZ {
+            crate::nat::free_mpz(o);
             todo
         } else {
             lean_del_core_other(o, tag, todo)
